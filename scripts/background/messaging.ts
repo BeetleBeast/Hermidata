@@ -72,14 +72,6 @@ export function initInstalled() {
             // open settings after an update to fix bug from V?
             if (!settings) ext.runtime.openOptionsPage();
         }
-
-        if (settings?.ExtensionBehaviour.AllowContextMenu) {
-            ext.contextMenus.create({
-                id: "Hermidata",
-                title: "Save to Hermidata",
-                contexts: ["link"]
-            });
-        }
     }));
     ext.runtime.onStartup.addListener(whenReady(() => {
         updateCurrentBookmarkAndIcon();

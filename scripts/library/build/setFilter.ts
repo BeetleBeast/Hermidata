@@ -452,7 +452,7 @@ export class filter extends Sort {
         const container = document.createElement('div');
         container.classList.add('novel-status-checkbox', 'filter-checkbox-container');
 
-        const novelStatuses = this.settings.ContentTypesAndStatuses.STATUS_OPTIONS;
+        const novelStatuses = this.settings.ContentTypesAndStatuses.NOVEL_STATUS_OPTIONS;
 
         for (const name of novelStatuses) {
             // create a generic list item for each dataset entry
@@ -481,8 +481,7 @@ export class filter extends Sort {
         const container = document.createElement('div');
         container.classList.add('site-checkbox', 'filter-checkbox-container');
 
-        const siteNames = Array.from(new Set(Object.values(this.AllHermidata).flatMap(novel => novel.meta.altSources || novel.source)))
-            .filter(name => name !== null && name !== undefined && name.trim() !== '');
+        const siteNames = Array.from(new Set(Object.values(this.AllHermidata).flatMap(novel => this.getSiteNames(novel))));
         
         for (const name of siteNames) {
             // create a generic list item for each dataset entry
@@ -538,13 +537,9 @@ export class filter extends Sort {
     }
     private generateDateFilterSection() {
         const allEntries = Object.values(this.AllHermidata || {});
-        const yearBuckets = allEntries.map(entry => {
-            const dateStr = entry.meta?.originalRelease || entry.meta?.added || entry.meta?.updated;
-            return this.getYearBucket(dateStr);
-        });
+        const yearBuckets = allEntries.map(entry => this.getReleaseBucket(entry));
 
         const uniqueBuckets = Array.from(new Set(yearBuckets)).filter(Boolean);
-        this.amountOfYearBuckets = uniqueBuckets.length
 
         const thisYear = new Date().getFullYear()
         const everySingleYear = thisYear - 2020

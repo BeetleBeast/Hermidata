@@ -6,7 +6,7 @@ import { handleSaveNovel } from "./rssCache";
 import { getTitleAndChapterFromUrl } from "../shared/utils/StringOutput";
 import { HermidataModel } from "../shared/utils/HermidataSelector";
 import { getSettings } from "../shared/db/Storage";
-import { whenReady } from "./ready";
+import { ready, whenReady } from "./ready";
 
 export function initContextMenus() {
     ext.contextMenus.onClicked.addListener(whenReady((info) => {
@@ -16,6 +16,25 @@ export function initContextMenus() {
             }).catch(err => logConsoleError('[Background - Context Menu] Failed to load settings:', err));
         }
     }));
+    // the menu follows the setting: at every start ( after migrations ) and whenever the settings are saved or synced
+    ext.storage.onChanged.addListener(changes => { if ('Settings' in changes) void refreshContextMenu(); });
+    void ready.then(refreshContextMenu, () => {});
+}
+
+let menuUpdate: Promise<void> = Promise.resolve();
+
+/** Queued, so two quick setting changes cannot interleave their removeAll and create ( a duplicate id error ) */
+function refreshContextMenu(): Promise<void> {
+    menuUpdate = menuUpdate.then(applyContextMenuSetting)
+        .catch(err => logConsoleError('[Background - Context Menu] Failed to update the menu:', err));
+    return menuUpdate;
+}
+
+async function applyContextMenuSetting(): Promise<void> {
+    const settings = await getSettings();
+    await ext.contextMenus.removeAll();
+    if (!settings.ExtensionBehaviour.AllowContextMenu) return;
+    ext.contextMenus.create({ id: "Hermidata", title: "Save to Hermidata", contexts: ["link"] });
 }
 
 function createContextMenu(info: chrome.contextMenus.OnClickData, Settings: Settings) {

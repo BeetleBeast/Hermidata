@@ -12,9 +12,10 @@ const { getGoogleSheetURL, getSettings, shouldReplaceOrBlock } = vi.hoisted(() =
 }));
 vi.mock('../../scripts/shared/db/Storage', () => ({ getGoogleSheetURL, getSettings }));
 vi.mock('../../scripts/background/bookmarks', () => ({ shouldReplaceOrBlock }));
-vi.mock('../../scripts/background/auth', () => ({ getToken: vi.fn().mockResolvedValue('tok') }));
+const { getToken, clearToken } = vi.hoisted(() => ({ getToken: vi.fn(), clearToken: vi.fn() }));
+vi.mock('../../scripts/background/auth', () => ({ getToken, clearToken }));
 
-import { verifySheet, writeToSheet } from '../../scripts/background/sheets';
+import { handleVerifySheet, verifySheet, writeToSheet } from '../../scripts/background/sheets';
 
 const fetchMock = vi.fn();
 const respond = (status: number, json: unknown) => fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(json), { status }));
@@ -28,6 +29,8 @@ beforeEach(() => {
     getGoogleSheetURL.mockReset().mockResolvedValue(URL);
     getSettings.mockReset().mockResolvedValue(settingsWith('Sheet1'));
     shouldReplaceOrBlock.mockReset();
+    getToken.mockReset().mockResolvedValue('tok');
+    clearToken.mockReset();
 });
 
 describe('writeToSheet', () => {
@@ -36,7 +39,7 @@ describe('writeToSheet', () => {
         respond(200, {});
         shouldReplaceOrBlock.mockReturnValue({ action: 'append' });
 
-        await writeToSheet('tok', entry);
+        await writeToSheet(entry);
 
         expect(calledUrl(0)).toBe(`https://sheets.googleapis.com/v4/spreadsheets/${ID}/values/'Sheet1'!A2:H`);
         expect(calledUrl(1)).toContain(`/values/'Sheet1'!A2:append?valueInputOption=RAW`);
@@ -49,7 +52,7 @@ describe('writeToSheet', () => {
         respond(200, {});
         shouldReplaceOrBlock.mockReturnValue({ action: 'replace', rowIndex: 5 });
 
-        await writeToSheet('tok', entry);
+        await writeToSheet(entry);
 
         expect(calledUrl(1)).toContain(`/values/'Sheet1'!A5:H5?valueInputOption=RAW`);
         expect(fetchMock.mock.calls[1][1].method).toBe('PUT');
@@ -59,7 +62,7 @@ describe('writeToSheet', () => {
         respond(200, { values: [ROW] });
         shouldReplaceOrBlock.mockReturnValue({ action: 'skip' });
 
-        await writeToSheet('tok', entry);
+        await writeToSheet(entry);
 
         expect(fetchMock).toHaveBeenCalledTimes(1);
     });
@@ -70,7 +73,7 @@ describe('writeToSheet', () => {
         respond(200, {});
         shouldReplaceOrBlock.mockReturnValue({ action: 'append' });
 
-        await writeToSheet('tok', entry);
+        await writeToSheet(entry);
 
         expect(calledUrl(0)).toContain(`/values/'My novels'!A2:H`);
         expect(calledUrl(1)).toContain(`/values/'My novels'!A2:append`);
@@ -82,7 +85,7 @@ describe('writeToSheet', () => {
         respond(200, {});
         shouldReplaceOrBlock.mockReturnValue({ action: 'append' });
 
-        await writeToSheet('tok', entry);
+        await writeToSheet(entry);
 
         expect(calledUrl(0)).toContain(`'Sheet1'!A2:H`);
     });
@@ -92,14 +95,14 @@ describe('writeToSheet', () => {
         respond(200, {});
         shouldReplaceOrBlock.mockReturnValue({ action: 'append' });
 
-        await writeToSheet('tok', entry);
+        await writeToSheet(entry);
 
         expect(getGoogleSheetURL).toHaveBeenCalledTimes(1);
     });
 
     it('fails clearly when no spreadsheet id can be found', async () => {
         getGoogleSheetURL.mockResolvedValue('');
-        await expect(writeToSheet('tok', entry)).rejects.toThrow('Spreadsheet ID not found.');
+        await expect(writeToSheet(entry)).rejects.toThrow('Spreadsheet ID not found.');
         expect(fetchMock).not.toHaveBeenCalled();
     });
 });
@@ -138,5 +141,50 @@ describe('verifySheet', () => {
     it('rejects a URL without an id before calling Google', async () => {
         expect(await verifySheet('tok', 'https://docs.google.com/spreadsheets/', 'Sheet1')).toMatchObject({ ok: false });
         expect(fetchMock).not.toHaveBeenCalled();
+    });
+});
+
+describe('a token Google rejects', () => {
+    const authHeader = (call: number) => fetchMock.mock.calls[call][1].headers.Authorization;
+
+    it('is cleared, and the write is retried once with a new sign-in', async () => {
+        getToken.mockResolvedValueOnce('revoked').mockResolvedValueOnce('fresh');
+        respond(401, { error: {} });
+        respond(200, { values: [] });
+        respond(200, {});
+        shouldReplaceOrBlock.mockReturnValue({ action: 'append' });
+
+        await writeToSheet(entry);
+
+        expect(clearToken).toHaveBeenCalledTimes(1);
+        expect(authHeader(0)).toBe('Bearer revoked');
+        expect(authHeader(1)).toBe('Bearer fresh');
+        expect(authHeader(2)).toBe('Bearer fresh');
+    });
+
+    it('fails after one retry instead of looping', async () => {
+        respond(401, { error: {} });
+        respond(401, { error: {} });
+
+        await expect(writeToSheet(entry)).rejects.toThrow('re-authentication required');
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(getToken).toHaveBeenCalledTimes(2);
+    });
+
+    it('is not cleared for other errors', async () => {
+        respond(500, { error: { message: 'boom' } });
+        await expect(writeToSheet(entry)).rejects.toThrow('Sheets API error (500)');
+        expect(clearToken).not.toHaveBeenCalled();
+    });
+
+    it('is cleared when the settings page checks the sheet, and the check retried', async () => {
+        const respondCheck = vi.fn();
+        respond(401, { error: {} });
+        respond(200, { properties: { title: 'Library' }, sheets: [{ properties: { title: 'Sheet1' } }] });
+
+        await handleVerifySheet(URL, 'Sheet1', respondCheck);
+
+        expect(clearToken).toHaveBeenCalledTimes(1);
+        expect(respondCheck).toHaveBeenCalledWith({ ok: true, title: 'Library' });
     });
 });
