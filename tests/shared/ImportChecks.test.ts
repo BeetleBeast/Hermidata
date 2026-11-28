@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ImportError, parseHermidataImport, parseSettingsImport } from '../../scripts/shared/utils/ImportChecks';
+import { ImportError, importResultText, parseHermidataImport, parseSettingsImport } from '../../scripts/shared/utils/ImportChecks';
 import { defaultSettings } from '../../scripts/shared/constants/settings';
 import { HermidataModel } from '../../scripts/shared/utils/HermidataSelector';
 
@@ -68,5 +68,21 @@ describe('parseHermidataImport', () => {
 
     it('rejects an empty export', () => {
         expect(() => parseHermidataImport({})).toThrow('This file holds no items.');
+    });
+});
+
+describe('importResultText', () => {
+    it.each([
+        [3, 0, 'Imported 3 items from the file.'],
+        [1, 0, 'Imported 1 item from the file.'],
+        [2, 1, 'Imported 2 items from the file. 1 item already in your library was left unchanged, not updated from the file.'],
+        [1, 4, 'Imported 1 item from the file. 4 items already in your library were left unchanged, not updated from the file.'],
+    ])('%i added, %i kept', (added, kept, expected) => {
+        expect(importResultText(added, kept, 'the file')).toBe(expected);
+    });
+
+    it('says why nothing changed when every item is already stored', () => {
+        expect(importResultText(0, 5, 'the MyAnimeList file')).toBe('No new items in the MyAnimeList file. All 5 items are already in your library and were left unchanged.');
+        expect(importResultText(0, 1, 'the file')).toBe('No new items in the file. Its 1 item is already in your library and was left unchanged.');
     });
 });

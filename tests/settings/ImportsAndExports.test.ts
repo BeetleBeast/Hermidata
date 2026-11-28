@@ -70,7 +70,6 @@ let page: Handlers;
 beforeEach(() => {
     vi.stubGlobal('document', { querySelector: () => null });
     vi.stubGlobal('FileReader', FakeFileReader);
-    vi.stubGlobal('alert', vi.fn());
     readers.length = 0;
     state.library = {};
     state.saved = [];
@@ -92,7 +91,7 @@ describe('importing a library export', () => {
         const saved = Object.fromEntries(state.saved.map(entry => [entry.id, entry]));
         expect(new HermidataModel(saved.kept).GetChapter()).toBe(40);
         expect(saved.added).toBeDefined();
-        expect(state.messages).toEqual(['Imported 1 item from the file. 1 already in your library were kept as they are.']);
+        expect(state.messages).toEqual(['Imported 1 item from the file. 1 item already in your library was left unchanged, not updated from the file.']);
     });
 
     it('shows what is wrong with a file that is not a library export', async () => {
@@ -102,6 +101,15 @@ describe('importing a library export', () => {
 
         expect(state.saved).toEqual([]);
         expect(state.errors[0]).toMatch(/not a library export/);
+    });
+
+    it('says nothing changed when every item in the file is already stored', async () => {
+        state.library = { kept: item('kept', 40) };
+        const { event } = pick(JSON.stringify({ kept: item('kept', 2) }));
+        await page.importHermidata(event);
+        await readers[0].done;
+
+        expect(state.messages).toEqual(['No new items in the file. Its 1 item is already in your library and was left unchanged.']);
     });
 
     it('clears the input, so the same file can be picked again', async () => {
@@ -127,5 +135,6 @@ describe('importing settings', () => {
 
         expect(state.savedSettings).toMatchObject({ ExtensionBehaviour: { EnableLightMode: true, AllowContextMenu: true } });
         expect(state.savedSettings).not.toHaveProperty('junk');
+        expect(state.messages).toEqual(['Settings imported. Settings the file does not have were kept as they are.']);
     });
 });
