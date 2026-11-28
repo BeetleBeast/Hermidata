@@ -21,14 +21,25 @@ export type Query = {
 }
 export type FilterName = {
     novelType: string;
-    readStatus: string;
-    source: string;
+    /** the main source and every alt source */
+    sources: string[];
     novelStatus: string;
     tags: string[];
     dateFilter: string;
     starRating: number;
     contentRating: string;
 }
+/** The item field each filter section ( a checkbox's data-filter-type ) matches against */
+const SECTION_FIELDS: Record<string, keyof FilterName> = {
+    'Novel Type': 'novelType',
+    'Novel Status': 'novelStatus',
+    'Site': 'sources',
+    'Release Date': 'dateFilter',
+    'Content Rating': 'contentRating',
+    'genres-themes': 'tags',
+    'Demographic': 'tags',
+    'starRating': 'starRating',
+};
 
 export class FilterLogic extends Sort {
 
@@ -443,24 +454,15 @@ export class FilterLogic extends Sort {
     private applyIndividualFilterToEntries(entry: HTMLDivElement, filters: Filters): void {
         const hashItem = this.GetHashItem(entry);
         const entryData = this.AllHermidata[hashItem];
-        const Type = entryData.novelType;
-        const ReadStatus = entryData.chapter.bookmarks[entryData.chapter.bookmarkInUse].readStatus;
-        const NovelStatus = entryData.meta?.novelStatus
-        const Source = entryData.source;
-        const Tag = entryData.meta.tags || [];
-        const starRating = entryData.meta.starRating || 5;
-        const contentRating = entryData.meta.contentRating;
-        const DateFilter = this.getYearBucket(entryData.meta.added);
 
         const inputs: FilterName = {
-            novelType: Type,
-            readStatus: ReadStatus,
-            source: Source,
-            novelStatus: NovelStatus,
-            tags: Tag,
-            dateFilter: DateFilter,
-            starRating: starRating,
-            contentRating: contentRating
+            novelType: entryData.novelType,
+            sources: this.getSiteNames(entryData),
+            novelStatus: entryData.meta?.novelStatus,
+            tags: entryData.meta.tags || [],
+            dateFilter: this.getReleaseBucket(entryData),
+            starRating: entryData.meta.starRating || 5,
+            contentRating: entryData.meta.contentRating
         }
 
         let visible = true;
@@ -479,64 +481,22 @@ export class FilterLogic extends Sort {
 
     private matchingFilter(filters: Filters, inputs: FilterName, filterType: 'include' | 'exclude'): boolean {
         const isInclude = filterType === 'include';
-        const loopEntries = isInclude ? filters.include : filters.exclude;
+        const sections = isInclude ? filters.include : filters.exclude;
 
-        let visible = true;
-
-        for (const [key, values] of Object.entries(loopEntries)) {
-            if (values.length === 0) continue;
-
-            const val = this.setState(values, inputs) ?? 'none'; // error here
-            
-            if (typeof val === 'number') {
-                
-                const match = values.some(v => Number(v) === val);
-                if ((!match && isInclude) || (match && !isInclude)) {
-                    visible = false;
-                    break;
-                }
-                continue;
-            }
-            if (key === 'genres-themes' || key === 'Demographic') {
-                const hasMatchAny = values.some(v => val.includes(v));
-                const hasMatchAll = values.every(v => val.includes(v));
-                const match = this.tagsSearchModeIsSetToAll ? hasMatchAll : hasMatchAny;
-
-                if ((!match && isInclude) || (match && !isInclude)) { 
-                    visible = false; 
-                    break;
-                }
-                continue;
-            }
-
-            const match = Array.isArray(val)
-                ? val.some(v => values.includes(v))
-                : values.includes(val);
-
-            if ((!match && isInclude) ||( match && !isInclude)) {
-                visible = false;
-                break;
-            }
-        }
-        return visible
+        // include: every section must match; exclude: no section may match. A section nothing maps to filters nothing
+        return Object.entries(sections).every(([section, values]) => {
+            const field = SECTION_FIELDS[section];
+            if (values.length === 0 || !field) return true;
+            return this.sectionMatches(field, values, inputs) === isInclude;
+        });
     }
-    private setState(values: string[], input: FilterName ): string | string[] | number | void {
-        for (const value of values) { // value is the filter value
-            for (const [key, type] of Object.entries(input)) {
-                if (value === type) {
-                    // if only one value, return it
-                    return type
-                } else if (Array.isArray(type) && type.includes(value)) {
-                    // if more than one value, return the whole array
-                    return type
-                    // TEMP: temporary measure
-                } else if (key === 'starRating') {
-                    const trimmedValue = value.replace('star', '').replace('s', '').trim();
-                    // if a number, return the number
-                    if (type === Number(trimmedValue)) return type
-                }
-            }
-        }
+    /** A filter value only counts against its own section's field: a tag named like a site is not that site */
+    private sectionMatches(field: keyof FilterName, values: string[], inputs: FilterName): boolean {
+        const value = inputs[field];
+        if (typeof value === 'number') return values.some(v => Number(v) === value);
+        if (!Array.isArray(value)) return values.includes(value);
+        if (field === 'tags' && this.tagsSearchModeIsSetToAll) return values.every(v => value.includes(v));
+        return values.some(v => value.includes(v));
     }
 
     private handleSearchInput(e: KeyboardEvent | Event, suggestionBox: HTMLDivElement) {
@@ -628,11 +588,7 @@ export class FilterLogic extends Sort {
     /** - get all items that match the query */
     private getQueryItem(item: HermidataModel, query: string, queryType: 'title' | 'chapter' | 'author' = 'title'): boolean {
         if (queryType === 'title') return [item.title, ...(item.meta?.altTitles || [])].some(t => t.toLowerCase().includes(query));
-        if (queryType === 'chapter') {
-            const percentageCompleted = item.GetLatestRssFeed()?.latestItem?.chapter ?? item.chapter.latest / item.GetChapter();
-            
-            return percentageCompleted >= Number(query);
-        }
+        if (queryType === 'chapter') return this.getCompletionPercent(item) >= Number(query);
         if (queryType === 'author') {
             const author = item.meta.author;
             if (!author) return false;
@@ -641,6 +597,12 @@ export class FilterLogic extends Sort {
             }
         return false
         
+    }
+    /** Chapters read out of the newest known chapter ( the feed's or the stored latest ), 0-100 */
+    private getCompletionPercent(item: HermidataModel): number {
+        const read = item.GetChapter();
+        const latest = Math.max(item.GetLatestRssFeed()?.latestItem?.chapter ?? 0, item.chapter.latest ?? 0, read);
+        return latest > 0 ? read / latest * 100 : 0;
     }
     private applySearchSelection(input: HTMLInputElement, suggestionBox: HTMLDivElement, value: string) {
         input.value = value;

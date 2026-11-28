@@ -70,6 +70,18 @@ describe('PastHermidata.init', () => {
         expect(await past.init()).toBeNull();
     });
 
+    it('hands out a copy, so popup edits never reach the shared cache', async () => {
+        setStore(createSaved('Solo Leveling', 'Novel', 'https://novels.com/solo-leveling/chapter-3', '2026-01-01T00:00:00.000Z'));
+        const past = new PastHermidata(createCurrent('Solo Leveling', 'https://novels.com/solo-leveling/chapter-4'));
+        const found = await past.init();
+        found!.novelType = 'Manga';
+        found!.meta.tags.push('edited');
+
+        const cached = (await PastHermidata.getAllHermidata())[novel.id];
+        expect(cached.novelType).toBe('Novel');
+        expect(cached.meta.tags).not.toContain('edited');
+    });
+
     it('finds nothing for an unknown title', async () => {
         setStore(novel, manga);
         const past = new PastHermidata(createCurrent('Omniscient Reader', 'https://novels.com/orv/chapter-4'));

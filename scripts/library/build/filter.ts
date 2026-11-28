@@ -27,6 +27,31 @@ export abstract class Sort extends LibraryBuilder {
     constructor(AllHermidata: Record<string, Hermidata>, settings: Settings, Controller: Controller) {
         super(AllHermidata, settings);
         this.StarRatingRange = Controller;
+        this.countYearBuckets();
+    }
+
+    public override setData(AllHermidata: Record<string, Hermidata>): void {
+        super.setData(AllHermidata);
+        this.countYearBuckets();
+    }
+
+    /** The date the Release Date filter groups an item by: its first release, else when it was added or updated */
+    protected getReleaseBucket(item: Hermidata): string {
+        return this.getYearBucket(item.meta?.originalRelease || item.meta?.added || item.meta?.updated);
+    }
+
+    /** The main source and every alt source, which the Site filter offers and matches */
+    protected getSiteNames(item: Hermidata): string[] {
+        return [...new Set([item.source, ...(item.meta?.altSources ?? [])])].filter(name => name?.trim());
+    }
+
+    /**
+     * Counted from the data on every instance: the options ( filter ) and the matching ( FilterLogic ) must both
+     * group by decade once there are too many years, or a decade option never matches
+     */
+    private countYearBuckets(): void {
+        this.amountOfYearBuckets = 0; // count single years
+        this.amountOfYearBuckets = new Set(Object.values(this.AllHermidata ?? {}).map(item => this.getReleaseBucket(item))).size;
     }
 
     protected searchMode: 'all' | 'any' = 'all';

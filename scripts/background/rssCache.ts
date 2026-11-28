@@ -3,7 +3,6 @@ import { getHermidataWithRss } from "../rss/load"
 import { ext } from "../shared/utils/BrowserCompat"
 import { putAllRawFeeds } from "../shared/db/db"
 import type { DetectedFeed, Filters, Hermidata, RawFeed } from "../shared/types"
-import { getToken } from "./auth"
 import { updateCurrentBookmarkAndIcon, writeToBookmarks } from "./bookmarks"
 import { writeToSheet } from "./sheets"
 import { HermidataModel } from "../shared/utils/HermidataSelector"
@@ -95,8 +94,7 @@ async function saveNovel(data: Hermidata, args: { allowedSendSHeet: boolean, all
     
     if (args.allowedSendSHeet) {
         try {
-            const token = await getToken();
-            await writeToSheet(token, hermidata);
+            await writeToSheet(hermidata);
         } catch (err) {
             logConsoleError('[Background] Sheet write failed:', err);
             errors.push(`Sheet sync failed: ${err instanceof Error ? err.message : String(err)}`);

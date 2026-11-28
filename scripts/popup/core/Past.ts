@@ -46,7 +46,9 @@ export class PastHermidata {
     }
 
     public async init(): Promise<Hermidata | null> {
-        this.pastHermidata = this.chosen ?? await this.getPastHermidata();
+        const found = this.chosen ?? await this.getPastHermidata();
+        // a private copy: the found item is the shared cache the RSS view and tag autocomplete read too
+        this.pastHermidata = found && structuredClone(found);
         return this.pastHermidata;
     }
     /** The user settled an ambiguous match; the next init() returns this item */

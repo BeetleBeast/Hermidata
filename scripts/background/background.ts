@@ -7,7 +7,6 @@ import { initSync, initSyncOwner } from '../shared/sync/sync.engine'
 import { initSyncAlarmListener } from '../shared/sync/syncAlarms'
 import { migrationSteps } from '../shared/migration'
 import { readAllHermidata } from '../shared/db/db'
-import { logConsoleError } from '../shared/utils/ErrorMessage'
 import { scheduleCull } from './culling'
 import { initShortcuts } from './shortcuts'
 import { initBackfillAlarm, resumeBackfill } from './altTitleBackfill'
@@ -57,9 +56,7 @@ initFeedListeners();
         initRssCache();
         initFeeds();
         initSync();
-        // the cull deletes feeds no item uses: on a failed read every feed would look unused
-        const cached = await readAllHermidata().catch(err => { logConsoleError('[Hermidata] library read failed, feed cull skipped', err); return null; });
-        if (cached) scheduleCull(() => cached);
+        scheduleCull(readAllHermidata); // reads the library when it runs, so it culls against current data
         markReady();
         void resumeBackfill(); // an alt-title backfill that the browser interrupted
         void kickMangaUpdatesFeeds(); // MangaUpdates links the browser interrupted ( Firefox keeps no alarms over a restart )
