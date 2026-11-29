@@ -6,7 +6,6 @@ import { FeedItem, refreshNotificationSection } from "./build/feed";
 import { HermidataModel } from "../shared/utils/HermidataSelector";
 import { getElement, setElement } from "../shared/utils/Selection";
 import { BuildRSSController } from "./controller";
-import type { PickedElementData, RuntimeMessage } from "../shared/types/rss";
 
 export abstract class RssBuild {
     protected readonly hermidata: HermidataModel;

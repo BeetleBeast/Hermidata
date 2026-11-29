@@ -9,7 +9,6 @@ import { ContentTypesAndStatuses } from "./build/ContentTypesAndStatuses";
 import { TagManagement } from "./build/TagManagement";
 import { FolderMapping } from "./build/FolderMapping";
 import { getElement } from "../shared/utils/Selection";
-import { customConfirm } from "../popup/frontend/confirm";
 import { withViewTransition } from "../shared/utils/PageTransition";
 
 export class BuildController {

@@ -2,10 +2,10 @@ import { logConsoleError } from "../utils/ErrorMessage";
 import { CalcDiff, PastHermidata } from "../../popup/core/Past";
 import { makeHermidata } from "../../popup/core/save";
 import { confirmMigrationPrompt, customConfirm } from "../../popup/frontend/confirm";
-import { getAllHermidata, getAllHermidataWithRss, getDb, isHermidataV1, isHermidataV10, isHermidataV11, isHermidataV12, isHermidataV2, isHermidataV3, isHermidataV4, isHermidataV5, isHermidataV6, isHermidataV7, isHermidataV8, isHermidataV9, removeRawFeeds } from "../db/db";
-import { getAllRawFeeds, getHermidataViaKey, setAllHermidata, setAllRawFeeds, moveHermidata } from "../db/Storage";
+import { getAllHermidata, getAllHermidataWithRss, getDb, readAllHermidata, readAllRawFeeds, isHermidataV1, isHermidataV10, isHermidataV2, isHermidataV3, isHermidataV4, isHermidataV5, isHermidataV6, isHermidataV7, isHermidataV8, isHermidataV9, removeRawFeeds } from "../db/db";
+import { getHermidataViaKey, setAllHermidata, setAllRawFeeds, moveHermidata } from "../db/Storage";
 import { getChapterFromTitle, normalizeDateToIso, generateBookmarkId, generateHermidataHash, generateRawFeedId, TrimTitle } from "..//utils/StringOutput";
-import type { AllHermidata, AnyHermidataVersion, AnyNovelStatus, AnyNovelType, Bookmark, BookmarkV1, BookmarkV2, BookmarkV3, BookmarkV4, BookmarkV5, Feed, FeedItem, FeedV1, Hermidata, HermidataImageSource, HermidataV1, HermidataV10, HermidataV11, HermidataV12, HermidataV2, HermidataV3, HermidataV4, HermidataV5, HermidataV6, HermidataV7, HermidataV8, HermidataV9, Migration, migrationReturn, PotentialSameHermidata, RawFeed, RawFeedV1, Settings, HermidataMigrationConfiguration, ScalarConflict, ContentWarning } from "../types";
+import type { AllHermidata, AnyHermidataVersion, AnyNovelStatus, AnyNovelType, Bookmark, BookmarkV1, BookmarkV2, BookmarkV3, BookmarkV4, BookmarkV5, Feed, FeedItem, FeedItemV1, FeedV1, Hermidata, HermidataImageSource, HermidataV1, HermidataV10, HermidataV11, HermidataV12, HermidataV2, HermidataV3, HermidataV4, HermidataV5, HermidataV6, HermidataV7, HermidataV8, HermidataV9, Migration, migrationReturn, PotentialSameHermidata, RawFeed, RawFeedV1, Settings, HermidataMigrationConfiguration, ScalarConflict, ContentWarning } from "../types";
 import { HermidataModel } from "../utils/HermidataSelector";
 import { AutoSetAllHermidata } from "../utils/AutoSetAllHermidata";
 import { getRelatedWorks, mergeRelations } from "../utils/Relations";
@@ -25,6 +25,8 @@ interface DuplicationResult {
 }
 
 
+
+const FEEDS_V2_FLAG = 'migrated_Feeds_V2';
 
 export class HermidataMigration {
 
@@ -49,7 +51,7 @@ export class HermidataMigration {
         for (let i = 0; i < entries.length; i++) {
             const [keyA, valA] = entries[i];
             for (let j = i + 1; j < entries.length; j++) {
-                const [keyB, valB] = entries[j];
+                const [, valB] = entries[j];
 
                 // Skip if same source and title already identical
                 if (valA.source === valB.source && valA.title === valB.title && valA.id === valB.id ) continue;
@@ -665,15 +667,6 @@ export class HermidataMigration {
             return { merged: false, removedIds: [], addedId: null };
         }
     }
-    private static setByPath(obj: Record<string, unknown>, path: string, value: unknown): void {
-        const keys = path.split(".");
-
-        let target: Record<string, unknown> = obj;
-        for (let i = 0; i < keys.length - 1; i++) {
-            target = target[keys[i]] as Record<string, unknown>;
-        }
-        target[keys[keys.length - 1]] = value;
-    }
 
     public static async mergeTwoHermidataWithConfirmation(newer: Hermidata, older: Hermidata): Promise<boolean> {
         const msg = `
@@ -720,135 +713,134 @@ export class HermidataMigration {
         return hash.toString();
     }
 
+    /**
+     * Feeds V2, once per device. Every read and write is awaited and a failed one rejects, so the done flag is only
+     * set once everything is stored, and a start that failed tries again. Feeds with data that cannot be migrated are
+     * handled one by one ( see migrateRawFeeds and migrateFeeds ) instead of stopping the whole migration.
+     */
     public static async migrateFeedsToLatest(): Promise<void> {
         const db = await getDb();
-        const alreadyMigrated = await db.get('settings', 'migrated_Feeds_V2');
+        const alreadyMigrated = await db.get('settings', FEEDS_V2_FLAG);
         if (alreadyMigrated) return;
 
         console.log('[DB] Starting migration to Feeds V2...');
 
-        // get all feeds from storage
-        const [ feeds, hermidata ]: [Record<string, RawFeed>, Record<string, Hermidata> ] = await Promise.all([ 
-            getAllRawFeeds(),
-            getAllHermidataWithRss()
+        // reads that reject: a library that failed to load would look like one without feeds, and every raw feed would go
+        const [ feeds, hermidata ] = await Promise.all([
+            readAllRawFeeds(),
+            readAllHermidata().then(all => getAllHermidataWithRss(all)),
         ]);
-        this.migrateRawFeeds(feeds, hermidata);
+        await this.migrateRawFeeds(feeds, hermidata);
+        await this.migrateFeeds(hermidata);
 
-        this.migrateFeeds(hermidata);
-
-
-        // Mark as done
-        await db.put('settings', true as unknown as Settings, 'migrated_Feeds_V2');
-    
+        await db.put('settings', true as unknown as Settings, FEEDS_V2_FLAG);
     }
-    private static migrateRawFeeds(feeds: Record<string, RawFeed>, hermidata: Record<string, Hermidata>): void {
+    /**
+     * Raw feeds are the fetched-feed cache: one whose site no entry with a feed is on is removed, and so is a V1 one
+     * without items ( the next feed check fetches it again ). One whose url cannot be read is left as it is.
+     */
+    private static async migrateRawFeeds(feeds: Record<string, RawFeed>, hermidata: Record<string, Hermidata>): Promise<void> {
         const removingFeedsIds: string[] = []; // to be removed RawFeeds
         const savingFeeds: RawFeed[] = []; // to be saved RawFeeds
 
-        // step 1. filter rawFeeds with domain that are not in hermidata
-        const hermidataDomains = new Set(Object.values(hermidata).map(h => {
-                const url = h.chapter.bookmarks[h.chapter.bookmarkInUse].url;
-                const domain = new URL(url).hostname.replace(/^www\./, '');
-                return domain;
-        }).filter(Boolean));
+        const hermidataDomains = new Set(Object.values(hermidata).flatMap(h => {
+            const domain = this.domainOf(h.chapter.bookmarks[h.chapter.bookmarkInUse]?.url);
+            return domain ? [domain] : [];
+        }));
 
-        for (let [key, feed] of Object.entries(feeds)) {
-            const feedDomain = new URL(feed.url).hostname.replace(/^www\./, '');
-            if (!hermidataDomains.has(feedDomain)) {
+        for (const [key, feed] of Object.entries(feeds)) {
+            const feedDomain = this.domainOf(feed.url);
+            if (feedDomain !== null && !hermidataDomains.has(feedDomain)) {
                 removingFeedsIds.push(key);
                 continue;
             }
-            // step 2. migrate feed to latest format if needed
-            if (this.isRawFeedV2(feed)) {
-                savingFeeds.push(feed); 
-                continue; // already latest
-            }
-            if (this.isRawFeedV1(feed)) feed = this.migrateRawFeedV1ToV2(feed);
+            if (this.isRawFeedV2(feed)) continue; // already latest
 
-            savingFeeds.push(feed);
+            const migrated = this.migrateRawFeedV1ToV2(feed);
+            if (migrated) savingFeeds.push(migrated);
+            else removingFeedsIds.push(key);
         }
 
-        setAllRawFeeds(savingFeeds);
-        removeRawFeeds(removingFeedsIds);
+        if (savingFeeds.length) await setAllRawFeeds(savingFeeds);
+        if (removingFeedsIds.length) await removeRawFeeds(removingFeedsIds);
     }
 
-    private static migrateFeeds(hermidatas: Record<string, Hermidata>): void {
-        const allHermidata: Hermidata[] = [];
+    /** The feeds linked on entries are the user's own: one that cannot be migrated is kept as it is, never dropped. */
+    private static async migrateFeeds(hermidatas: Record<string, Hermidata>): Promise<void> {
+        const changed: Hermidata[] = [];
         for (const hermidata of Object.values(hermidatas)) {
-            if (!hermidata.rss.length) continue; // no rss feed to migrate
-
-            let changed = false;
-            hermidata.rss = hermidata.rss.map(feed => {
-                if (this.isFeedV2(feed)) return feed;
-                changed = true;
-                return this.migrateFeedV1ToV2(feed);
-            });
-            if (changed) allHermidata.push(hermidata);
+            const rss = hermidata.rss.map(feed => this.isFeedV2(feed) ? feed : this.migrateFeedV1ToV2(feed) ?? feed);
+            if (rss.some((feed, i) => feed !== hermidata.rss[i])) changed.push({ ...hermidata, rss });
         }
 
-        setAllHermidata(allHermidata);
+        if (changed.length) await setAllHermidata(changed);
+    }
+
+    /** The host of a url without `www.`, or null when it is not a url. */
+    private static domainOf(url: string | undefined): string | null {
+        if (!url) return null;
+        try {
+            return new URL(url).hostname.replace(/^www\./, '');
+        } catch {
+            return null;
+        }
     }
 
     private static isFeedV2(feed: Feed | FeedV1): feed is Feed {
         return ('id' in feed);
     }
-    private static isFeedV1(feed: Feed | FeedV1): feed is Feed {
-        const hasNotId = !('id' in feed);
-        return hasNotId;
-    }
-    private static migrateFeedV1ToV2(feed: FeedV1): Feed {
-        const trimmedTitle = TrimTitle.trimTitle(feed.latestItem.title, feed.latestItem.link).title;
-        const newFeedItem: FeedItem = {
-            title: trimmedTitle,
-            rawTitle: feed.latestItem.title,
-            link: feed.latestItem.link,
-            chapter: getChapterFromTitle(feed.latestItem.title, feed.latestItem.link),
-            pubDate: feed.latestItem.pubDate,
-            guid: feed.latestItem.guid ?? null,
-            id: generateRawFeedId(trimmedTitle, feed.latestItem.link)
+    /** null when the feed has no latest item to build the V2 one from */
+    private static migrateFeedV1ToV2(feed: FeedV1): Feed | null {
+        if (!feed.latestItem) {
+            logConsoleError(`[Migration] feed ${feed.url} has no latest item, kept as it is`);
+            return null;
         }
+        const newFeedItem = this.migrateFeedItemV1ToV2(feed.latestItem);
         const migratedFeed: Feed = {
             url: feed.url,
-            latestItem: newFeedItem ?? null,
+            latestItem: newFeedItem,
             image: feed.image ?? null,
             title: feed.title,
             domain: feed.domain,
             lastFetched: feed.lastFetched,
             lastBuildDate: feed.lastBuildDate ?? null,
-            id: generateRawFeedId(trimmedTitle , feed.url)
+            id: generateRawFeedId(newFeedItem.title, feed.url)
         }
         return migratedFeed;
     }
 
-    private static migrateRawFeedV1ToV2(feed: RawFeedV1): RawFeed {
-        const trimmedTitle = TrimTitle.trimTitle(feed.items[0].title, feed.items[0].link).title;
-        const newFeedItem: FeedItem = {
-            title: trimmedTitle,
-            link: feed.items[0].link,
-            chapter: getChapterFromTitle(feed.items[0].title, feed.items[0].link),
-            pubDate: feed.items[0].pubDate,
-            guid: feed.items[0].guid ?? null,
-            id: generateRawFeedId(trimmedTitle, feed.items[0].link),
-            rawTitle: feed.items[0].title,
-        }
+    /** null when the feed has no items to take the latest one from */
+    private static migrateRawFeedV1ToV2(feed: RawFeedV1): RawFeed | null {
+        const latest = feed.items?.[0];
+        if (!latest) return null;
+        const newFeedItem = this.migrateFeedItemV1ToV2(latest);
         const migratedFeed: RawFeed = {
             url: feed.url,
-            latestItem: newFeedItem ?? null,
+            latestItem: newFeedItem,
             image: feed.image ?? null,
             title: feed.title,
             domain: feed.domain,
             lastFetched: feed.lastFetched,
             lastBuildDate: feed.lastBuildDate ?? null,
             lastToken: feed.lastToken ?? null,
-            id: generateRawFeedId(trimmedTitle , feed.url)
+            id: generateRawFeedId(newFeedItem.title, feed.url)
         }
         return migratedFeed;
     }
 
-    private static isRawFeedV1(feed: RawFeed | RawFeedV1): feed is RawFeedV1 {
-        const hasLatestItem = "latestItem" in feed;
-        return !hasLatestItem;
+    private static migrateFeedItemV1ToV2(item: FeedItemV1): FeedItem {
+        const trimmedTitle = TrimTitle.trimTitle(item.title, item.link).title;
+        return {
+            title: trimmedTitle,
+            rawTitle: item.title,
+            link: item.link,
+            chapter: getChapterFromTitle(item.title, item.link),
+            pubDate: item.pubDate,
+            guid: item.guid ?? null,
+            id: generateRawFeedId(trimmedTitle, item.link),
+        };
     }
+
     private static isRawFeedV2(feed: RawFeed | RawFeedV1): feed is RawFeed {
         const hasLatestItem = "latestItem" in feed;
         return hasLatestItem;
@@ -1208,7 +1200,7 @@ export class HermidataMigration {
     private static setNewBookmarkV4ToV5(bookmarks: Record<string, BookmarkV4>): Record<string, BookmarkV5> {
         const newBookmarks: BookmarkV5[] = [];
 
-        for (const [id, bookmark] of Object.entries(bookmarks)) {
+        for (const bookmark of Object.values(bookmarks)) {
 
             const newBookmark: BookmarkV5 = {
                 version: 5,

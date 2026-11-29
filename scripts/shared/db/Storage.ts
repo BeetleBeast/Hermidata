@@ -16,6 +16,7 @@ import { getHermidataByKey, putHermidata, deleteHermidata,
     dbUpdateImageKey} from './db';
 import { pushToSync, removeFromSync } from '../sync/syncClient';
 import { loadSyncConfig } from '../sync/syncConfig';
+import { LEGACY_SHEET_URL_KEY } from '../sync/BrowserSyncBackend';
 import { CalcDiff, PastHermidata } from '../../popup/core/Past';
 import { generateHermidataHash } from '../utils/StringOutput';
 import { applyGroupRoles, groupRoles, hasRelatedWork, retargetRelations } from '../utils/Relations';
@@ -224,14 +225,10 @@ export async function saveAllHermidata(entries: OnlyPlainHermidata[]): Promise<v
     PastHermidata.invalidateCache();
     console.log(`[Storage] saved ${entries.length} edited entries`);
 }
+/** Writes entries as they are, without stamping or syncing them. Rejects when the write fails */
 export async function setAllHermidata(hermidata: OnlyPlainHermidata[]): Promise<void> {
-    try {
-        await putAllHermidata(hermidata);
-        const count = Object.keys(hermidata).length;
-        console.log(`[Storage] set ${count} total entries`);
-    } catch (err) {
-        logConsoleError('[Storage] setAllHermidata:', err);
-    }
+    await putAllHermidata(hermidata);
+    console.log(`[Storage] set ${hermidata.length} total entries`);
 }
 // ============================================================
 // Tags
@@ -282,12 +279,9 @@ export async function getAllRawFeeds(): Promise<Record<string, RawFeed>> {
     }
 }
 
-export async function setAllRawFeeds(feeds: RawFeed[]): Promise<void> {
-    try {
-        await putAllRawFeeds(feeds);
-    } catch (err) {
-        logConsoleError('[Storage] setAllRawFeeds:', err);
-    }
+/** Rejects when the write fails */
+export function setAllRawFeeds(feeds: RawFeed[]): Promise<void> {
+    return putAllRawFeeds(feeds);
 }
 
 export async function getRawFeedByTitle(title: string): Promise<RawFeed | null> {
@@ -390,7 +384,7 @@ export async function getSettings(): Promise<Settings> {
         return await new Promise<Settings>((resolve, reject) => {
             ext.storage.sync.get('Settings', (result: { Settings: Settings }) => {
                 if (ext.runtime.lastError) reject(new Error(ext.runtime.lastError.message));
-                else resolve(result.Settings ?? defaultSettings); // TEMP: if you remove the result.settings you can regain the default settings
+                else resolve(result.Settings ?? defaultSettings);
             });
         });
     } catch (err) {
@@ -458,20 +452,29 @@ async function getSpreadsheetUrl(): Promise<string> {
     try {
         const settings = await getSettings();
         if (settings?.AccountAndConnections.spreadsheetUrl) return settings.AccountAndConnections.spreadsheetUrl;
-
-        // Fall back to old standalone key for users not yet migrated
-        const urlFromSync =  await new Promise<string>((resolve, reject) => {
-            ext.storage.sync.get(['spreadsheetUrl'], (result: { spreadsheetUrl: string }) => {
-                if (ext.runtime.lastError) reject(new Error(ext.runtime.lastError.message));
-                else resolve(result.spreadsheetUrl || '');
-            });
-        });
-
-        if (urlFromSync) await setSpreadsheetUrl(urlFromSync);
-
-        return urlFromSync;
+        return await migrateStandaloneSheetUrl(); // for users the startup migration has not reached yet
     } catch (err) {
         logConsoleError('[Storage] getSpreadsheetUrl:', err);
+        return '';
+    }
+}
+
+/**
+ * Moves the sheet URL from its old standalone storage.sync key into Settings, a startup migration step.
+ * The old key is removed only once Settings in IndexedDB holds a URL, so a failed save leaves it in place for the next try.
+ * Returns the URL it moved, or '' when there was none. Never throws.
+ */
+export async function migrateStandaloneSheetUrl(): Promise<string> {
+    try {
+        const got = await ext.storage.sync.get(LEGACY_SHEET_URL_KEY);
+        const url = got[LEGACY_SHEET_URL_KEY];
+        if (typeof url !== 'string') return '';
+
+        if (url && !(await getSettings()).AccountAndConnections.spreadsheetUrl) await setSpreadsheetUrl(url);
+        if (!url || (await dbGetSettings())?.AccountAndConnections.spreadsheetUrl) await ext.storage.sync.remove(LEGACY_SHEET_URL_KEY);
+        return url;
+    } catch (err) {
+        logConsoleError('[Storage] migrateStandaloneSheetUrl:', err);
         return '';
     }
 }

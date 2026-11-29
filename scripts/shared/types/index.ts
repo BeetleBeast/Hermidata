@@ -223,6 +223,8 @@ export type {
     SyncBackendConfig,
     SyncSwitchMode,
     SyncStatus,
+    PushOutcome,
+    PullOutcome,
     EnvelopeHeader,
     PassphraseSlot,
     RecoverySlot,

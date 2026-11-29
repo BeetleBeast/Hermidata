@@ -78,9 +78,16 @@
         </div>
         <div id="NovelStatus-filter-container" class="filter-container">
           <h4 id="NovelStatus-filter-label">Novel Status</h4>
-          <button id="NovelStatus-filter" class="filter-button" aria-labelledby="NovelStatus-filter-label NovelStatus-filter" aria-haspopup="dialog" title="Novel Status" type="button" data-filter-type="Novel Status" popovertargetaction="toggle" popovertarget="NovelStatus-dialog">Any</button>
+          <button id="NovelStatus-filter" class="filter-button" aria-labelledby="NovelStatus-filter-label NovelStatus-filter" aria-haspopup="dialog" title="The novel's publication status" type="button" data-filter-type="Novel Status" popovertargetaction="toggle" popovertarget="NovelStatus-dialog">Any</button>
           
           <div id="NovelStatus-dialog" class="filter-dialog" popover role="dialog" aria-labelledby="NovelStatus-filter-label">
+          </div>
+        </div>
+        <div id="ReadingStatus-filter-container" class="filter-container">
+          <h4 id="ReadingStatus-filter-label">Reading Status</h4>
+          <button id="ReadingStatus-filter" class="filter-button" aria-labelledby="ReadingStatus-filter-label ReadingStatus-filter" aria-haspopup="dialog" title="Your reading status" type="button" data-filter-type="Reading Status" popovertargetaction="toggle" popovertarget="ReadingStatus-dialog">Any</button>
+          
+          <div id="ReadingStatus-dialog" class="filter-dialog" popover role="dialog" aria-labelledby="ReadingStatus-filter-label">
           </div>
         </div>
       </div>
@@ -121,8 +128,8 @@
 
         </div>
         <div id="ChapterCompletion-filter-container" class="filter-container">
-          <h4 id="ChapterCompletion-filter-label">Minimum chapters read</h4>
-          <input id="ChapterCompletion-filter" class="filter-button" title="minimum completion percentage" aria-labelledby="ChapterCompletion-filter-label" type="number" min="0" placeholder="0" oninput="this.value = this.value.replace(/[^0-9.-]/g, '');" value=""/>
+          <h4 id="ChapterCompletion-filter-label">Minimum % of chapters read</h4>
+          <input id="ChapterCompletion-filter" class="filter-button" title="Minimum share of the newest chapter read, in percent" aria-labelledby="ChapterCompletion-filter-label" type="number" min="0" max="100" step="1" inputmode="numeric" placeholder="0–100 %" value=""/>
         </div>
         <div id="ResetFilters" class="filter-container">
           <h4 id="resetFilters-label-hidden" aria-hidden="true">0</h4>

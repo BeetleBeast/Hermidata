@@ -97,7 +97,7 @@ export class FeedItem {
 
         for (const [index, item] of sortedList.entries()) {
             const Hermidata = new HermidataModel(item);
-            const itemInfo = await this.getItemInfo(item.id, Hermidata, isRSSItem);
+            const itemInfo = await this.getItemInfo(item.id, Hermidata);
             const unread = unreadById.get(item.id);
 
             const li = this.createItemContainer(item.id, isRSSItem);
@@ -278,7 +278,7 @@ export class FeedItem {
         elTitle.innerHTML = title;
         return elTitle;
     }
-    private async getItemInfo(key: string, item: HermidataModel, isRSSItem: boolean = false): Promise<ItemInfo> {
+    private async getItemInfo(key: string, item: HermidataModel): Promise<ItemInfo> {
         const title = findByTitleOrAlt(item.title, this.AllHermidata)?.title || item.title;
         const url = item.GetLatestRssFeed()?.latestItem?.link || item.GetUrl();
         

@@ -24,6 +24,8 @@ export type FilterName = {
     /** the main source and every alt source */
     sources: string[];
     novelStatus: string;
+    /** the reading status of the marker in use */
+    readStatus: string;
     tags: string[];
     dateFilter: string;
     starRating: number;
@@ -33,6 +35,7 @@ export type FilterName = {
 const SECTION_FIELDS: Record<string, keyof FilterName> = {
     'Novel Type': 'novelType',
     'Novel Status': 'novelStatus',
+    'Reading Status': 'readStatus',
     'Site': 'sources',
     'Release Date': 'dateFilter',
     'Content Rating': 'contentRating',
@@ -464,6 +467,7 @@ export class FilterLogic extends Sort {
             novelType: entryData.novelType,
             sources: this.getSiteNames(entryData),
             novelStatus: entryData.meta?.novelStatus,
+            readStatus: new HermidataModel(entryData).GetReadStatus(),
             tags: entryData.meta.tags || [],
             dateFilter: this.getReleaseBucket(entryData),
             starRating: entryData.meta.starRating || 5,

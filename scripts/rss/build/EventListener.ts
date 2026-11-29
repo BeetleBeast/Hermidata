@@ -1,6 +1,6 @@
 import { customConfirm, customPrompt } from "../../popup/frontend/confirm";
 import { ext } from "../../shared/utils/BrowserCompat";
-import { getMultipleTitles, openLink, generateHermidataHash, getFreeKey, TrimTitle } from "../../shared/utils/StringOutput";
+import { openLink, generateHermidataHash, getFreeKey, TrimTitle } from "../../shared/utils/StringOutput";
 import type { Hermidata, MenuOption, MenuOptions } from "../../shared/types/index";
 import { isMangaUpdatesFeedUrl } from "../../shared/lookup/mangaUpdatesFeeds";
 import { makeButtonLike } from "../../shared/utils/Accessibility";
@@ -9,7 +9,6 @@ import { RssBuild } from "../build";
 import { clearNotifications, getHermidataWithRssFromBackground } from "../load";
 import { refreshNotificationSection } from "./feed";
 import { HermidataModel } from "../../shared/utils/HermidataSelector";
-import type { PickedElementData } from "../../shared/types/rss";
 import { openContextMenu } from "./ContextMenu";
 
 type OpenLocation = 'sameTab' | 'newTab' | 'newWindow';

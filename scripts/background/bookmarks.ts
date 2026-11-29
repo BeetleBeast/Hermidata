@@ -2,7 +2,7 @@ import { browserApi, ext } from "../shared/utils/BrowserCompat";
 import type { FuzzyMatchResult, InputArraySheetType, ShouldReplaceOrBlockReturn, ShouldReplaceReturn } from "../shared/types/index";
 import { getAllHermidata, getSettings } from "../shared/db/Storage";
 import { hasRelatedBookmarkCached } from "./fuzzy";
-import { allHermidataCashed, currentBookmark, setState } from "./state";
+import { currentBookmark, setState } from "./state";
 import { updateIcon } from "./tabs";
 import { getTitleAndChapterFromUrl, TrimTitle } from "../shared/utils/StringOutput";
 import { FolderMapping } from "../settings/build/FolderMapping";
@@ -341,7 +341,7 @@ async function updateInvalidBookmark(fuzzyPromise: Promise<FuzzyMatchResult>, se
 async function getHermidataFromUrl(url?: string): Promise<HermidataModel | null> {
     if (!url) return null;
 
-    const allHermidata = Object.values(allHermidataCashed || await getAllHermidata());
+    const allHermidata = Object.values(await getAllHermidata());
 
     const hermidata = allHermidata.find(h => h.chapter?.bookmarks?.[h.chapter.bookmarkInUse]?.url === url) ?? null;
 

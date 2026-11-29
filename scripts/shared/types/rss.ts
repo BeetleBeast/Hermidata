@@ -1,5 +1,4 @@
-import type { AllHermidata, OnlyPlainHermidata, RawFeed } from "./popup";
-import type { Settings } from "./settings";
+import type { AllHermidata } from "./popup";
 
 export type NormalSortsType = 'Alphabet' | 'Novel-Type' | 'Recently-Added' | 'Latest-Updates';
 export type ExceptionSortsType = '';

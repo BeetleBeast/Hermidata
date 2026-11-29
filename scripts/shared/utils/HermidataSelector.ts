@@ -3,7 +3,7 @@ import type { PastHermidata } from "../../popup/core/Past";
 import { makeDefaultHermidata, HERMIDATA_VERSION } from "../constants";
 import { isHermidataLatestVersion, isHermidataV1, isHermidataV10, isHermidataV12, isHermidataV2, isHermidataV3, isHermidataV4, isHermidataV5, isHermidataV6, isHermidataV7, isHermidataV8, isHermidataV9 } from "../db/db";
 import { getImage, removeImage, saveImage, getSettings } from "../db/Storage";
-import { type AnyNovelType, type Bookmark, type CurrentTab, type Feed, type Hermidata, type HermidataImageSource, type InputArraySheetType, type InputArrayType, type RawFeed, type StringListFieldPath, type ValueAtPath, type ReleaseSchedule, type ReadingQueue } from "../types";
+import { type AnyNovelType, type Bookmark, type CurrentTab, type Feed, type Hermidata, type HermidataImageSource, type InputArraySheetType, type InputArrayType, type RawFeed, type StringListFieldPath, type ValueAtPath, type ReadingQueue } from "../types";
 import { AutoSetAllHermidata } from "./AutoSetAllHermidata";
 import { openLink, generateBookmarkId, generateRssFeedId, generateHermidataHash, TrimTitle } from "./StringOutput";
 import { applyLatestItem } from "./Unread";
@@ -668,30 +668,6 @@ export class HermidataModel implements Hermidata {
         }
         const d = new Date(isoDate); // avoid TZ shift
         return new Intl.DateTimeFormat(locale ?? this.locale).format(d);
-    }
-    private getDateOrder(locale?: string): (keyof Intl.DateTimeFormatPartTypesRegistry)[] {
-        const parts = new Intl.DateTimeFormat(locale ?? this.locale).formatToParts(new Date(2026, 0, 2)); 
-        const result = parts
-            .filter(p => ["day", "month", "year"].includes(p.type))
-            .map(p => p.type);
-        return result
-    }
-    private localToISO(str: string, locale?: string, withTime = true): string {
-        const order = this.getDateOrder(locale ?? this.locale);
-        const separators = /[\/\-\.]/;
-        const values = str.split(separators).map(Number);
-        const map: Partial<Intl.DateTimeFormatPartTypesRegistry> = {};
-
-        order.forEach((field, i) => map[field] = values[i]);
-        
-        const yyyy = String(map.year).padStart(4, '0');
-        const mm = String(map.month).padStart(2, '0');
-        const dd = String(map.day).padStart(2, '0');
-
-        const date = `${yyyy}-${mm}-${dd}`;
-
-        if(!withTime) return date;
-        else return `${date}T00:00:00`;
     }
 
     private normalizeTagsForSheet(dataArray: InputArrayType | InputArraySheetType): InputArraySheetType {

@@ -82,7 +82,7 @@ export class RSS {
             notification.innerHTML = "";
             allSec.innerHTML = "";
             
-            const subscribeBtn = this.BuildRSS.makeSubscribeBtn().catch(reportBackgroundError); // makeSubscribeBtn is async and can take a while
+            this.BuildRSS.makeSubscribeBtn().catch(reportBackgroundError); // makeSubscribeBtn is async and can take a while
             this.changeLoadingBar(5, 'assigning subscribe button');
             
             this.changeLoadingBar(10, 'assigning feed header');
@@ -104,7 +104,7 @@ export class RSS {
             await this.BuildRSS.makeFooterSection();
 
             this.changeLoadingBar(4, 'adding flutters'); // autoSubscribe is optional so it should't always be shown to the user
-            const autoSubscribe = this.BuildRSS.activateAutoSubscribe().catch(reportBackgroundError); // autoSubscribe is async and can take a while
+            this.BuildRSS.activateAutoSubscribe().catch(reportBackgroundError); // autoSubscribe is async and can take a while
 
             this.changeLoadingBar(1, 'finished');
             setTimeout(() => this.hideLoadingAnimation(), 100); // slight delay so that any async calls have a chance to finish
