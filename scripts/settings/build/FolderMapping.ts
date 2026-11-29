@@ -35,7 +35,6 @@ export class FolderMapping extends Build {
     // Active Aliases
     private readonly activeTypeAliases = getElement<HTMLDivElement>("#activeTypeAliases");
     private readonly activeReadStatuses = getElement<HTMLDivElement>("#activeReadStatuses");
-    private readonly saveStatusFolderMapping_aliases = getElement<HTMLButtonElement>("#saveStatus-folderMapping-aliases");
 
     // Active Custom Rules
     private readonly activeCustomRules = getElement<HTMLDivElement>("#activeCustomRules");

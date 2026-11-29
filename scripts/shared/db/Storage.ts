@@ -390,7 +390,7 @@ export async function getSettings(): Promise<Settings> {
         return await new Promise<Settings>((resolve, reject) => {
             ext.storage.sync.get('Settings', (result: { Settings: Settings }) => {
                 if (ext.runtime.lastError) reject(new Error(ext.runtime.lastError.message));
-                else resolve(result.Settings ?? defaultSettings); // TEMP: if you remove the result.settings you can regain the default settings
+                else resolve(result.Settings ?? defaultSettings);
             });
         });
     } catch (err) {

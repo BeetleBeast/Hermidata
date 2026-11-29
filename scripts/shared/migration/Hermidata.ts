@@ -2,7 +2,7 @@ import { logConsoleError } from "../utils/ErrorMessage";
 import { CalcDiff, PastHermidata } from "../../popup/core/Past";
 import { makeHermidata } from "../../popup/core/save";
 import { confirmMigrationPrompt, customConfirm } from "../../popup/frontend/confirm";
-import { getAllHermidata, getAllHermidataWithRss, getDb, isHermidataV1, isHermidataV10, isHermidataV11, isHermidataV12, isHermidataV2, isHermidataV3, isHermidataV4, isHermidataV5, isHermidataV6, isHermidataV7, isHermidataV8, isHermidataV9, removeRawFeeds } from "../db/db";
+import { getAllHermidata, getAllHermidataWithRss, getDb, isHermidataV1, isHermidataV10, isHermidataV2, isHermidataV3, isHermidataV4, isHermidataV5, isHermidataV6, isHermidataV7, isHermidataV8, isHermidataV9, removeRawFeeds } from "../db/db";
 import { getAllRawFeeds, getHermidataViaKey, setAllHermidata, setAllRawFeeds, moveHermidata } from "../db/Storage";
 import { getChapterFromTitle, normalizeDateToIso, generateBookmarkId, generateHermidataHash, generateRawFeedId, TrimTitle } from "..//utils/StringOutput";
 import type { AllHermidata, AnyHermidataVersion, AnyNovelStatus, AnyNovelType, Bookmark, BookmarkV1, BookmarkV2, BookmarkV3, BookmarkV4, BookmarkV5, Feed, FeedItem, FeedV1, Hermidata, HermidataImageSource, HermidataV1, HermidataV10, HermidataV11, HermidataV12, HermidataV2, HermidataV3, HermidataV4, HermidataV5, HermidataV6, HermidataV7, HermidataV8, HermidataV9, Migration, migrationReturn, PotentialSameHermidata, RawFeed, RawFeedV1, Settings, HermidataMigrationConfiguration, ScalarConflict, ContentWarning } from "../types";
@@ -49,7 +49,7 @@ export class HermidataMigration {
         for (let i = 0; i < entries.length; i++) {
             const [keyA, valA] = entries[i];
             for (let j = i + 1; j < entries.length; j++) {
-                const [keyB, valB] = entries[j];
+                const [, valB] = entries[j];
 
                 // Skip if same source and title already identical
                 if (valA.source === valB.source && valA.title === valB.title && valA.id === valB.id ) continue;
@@ -665,15 +665,6 @@ export class HermidataMigration {
             return { merged: false, removedIds: [], addedId: null };
         }
     }
-    private static setByPath(obj: Record<string, unknown>, path: string, value: unknown): void {
-        const keys = path.split(".");
-
-        let target: Record<string, unknown> = obj;
-        for (let i = 0; i < keys.length - 1; i++) {
-            target = target[keys[i]] as Record<string, unknown>;
-        }
-        target[keys[keys.length - 1]] = value;
-    }
 
     public static async mergeTwoHermidataWithConfirmation(newer: Hermidata, older: Hermidata): Promise<boolean> {
         const msg = `
@@ -791,10 +782,6 @@ export class HermidataMigration {
 
     private static isFeedV2(feed: Feed | FeedV1): feed is Feed {
         return ('id' in feed);
-    }
-    private static isFeedV1(feed: Feed | FeedV1): feed is Feed {
-        const hasNotId = !('id' in feed);
-        return hasNotId;
     }
     private static migrateFeedV1ToV2(feed: FeedV1): Feed {
         const trimmedTitle = TrimTitle.trimTitle(feed.latestItem.title, feed.latestItem.link).title;
@@ -1208,7 +1195,7 @@ export class HermidataMigration {
     private static setNewBookmarkV4ToV5(bookmarks: Record<string, BookmarkV4>): Record<string, BookmarkV5> {
         const newBookmarks: BookmarkV5[] = [];
 
-        for (const [id, bookmark] of Object.entries(bookmarks)) {
+        for (const bookmark of Object.values(bookmarks)) {
 
             const newBookmark: BookmarkV5 = {
                 version: 5,

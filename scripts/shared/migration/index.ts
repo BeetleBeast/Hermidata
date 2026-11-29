@@ -1,5 +1,5 @@
 import { getDb, migrateFromChromeStorage, migrateHermidataToLatest } from "../db/db";
-import { getAllHermidata, getAllRawFeeds, getSettings, migrateSettings, resetSettings, setAllHermidata  } from "../db/Storage";
+import { getAllHermidata, getAllRawFeeds, getSettings, migrateSettings, setAllHermidata  } from "../db/Storage";
 import { runFeedsSeenMigration } from "./Feeds";
 import { applyNovelStatusUpdates } from "../utils/NovelStatusCalculator";
 import { HermidataMigration } from "./Hermidata";

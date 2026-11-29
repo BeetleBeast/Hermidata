@@ -1,8 +1,7 @@
 
 
-# ignore git ingore, launch and  hintrc files
+# ignore launch and hintrc files
 .hintrc
-.gitignore
 .vscode*
 node_modules
 
@@ -16,9 +15,9 @@ Secret*
 Zip-Files*
 # ignore all files inside Hidden
 Hidden*
-# ignore all output files
-!.gitKeep
+# ignore all output files, but keep the folder
 output/*
+!output/.gitKeep
 # ignore all data test's
 tests/data/*
 tests/test-data/*
