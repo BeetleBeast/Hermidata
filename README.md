@@ -259,7 +259,7 @@ dist/        Generated build output (created by `npm run build`)
 | `scripting` | Content script injection |
 | `declarativeNetRequestWithHostAccess` | Remove the extension `Origin` header from Hermidata's own requests to the MangaUpdates API, which refuses requests that carry one (alt-title lookup and MangaUpdates release feeds only) |
 | `alarms` | Check RSS feeds for new chapters on your chosen interval, and your WebDAV server for library changes every 5 minutes (WebDAV sync only) |
-| `host_permissions` | Broad access to websites for page detection and RSS feeds, plus Google APIs for Sheets sync. If you have restricted site access, Hermidata asks for the WebDAV server you enter when you test or save it (WebDAV sync only) |
+| `host_permissions` | `*://*/*` for page detection, RSS feeds, MangaUpdates and your WebDAV server, plus `https://*.googleapis.com/*` for Sheets sync. There are no optional host permissions: if you have restricted site access, Hermidata asks for the one WebDAV server you enter when you test or save it (WebDAV sync only) |
 
 ---
 
@@ -269,6 +269,7 @@ dist/        Generated build output (created by `npm run build`)
 npm run dev        # watch mode - rebuilds on save, with source maps
 npm run build      # production build - minified, no source maps
 npm run package    # production build, then zip it into Zip-Files/HermidataV<version>.zip
+npm run package:source  # zip the committed sources (git archive) for store review
 npm run typecheck  # type-check without building
 npm test -- --run  # run unit tests once (Vitest)
 npm run bench      # run the Vitest benchmarks in tests/bench once
@@ -281,10 +282,29 @@ npm run sync:server  # local WebDAV server for trying sync (needs rclone), see d
 
 1. Set the new version in `manifest.json`, and set the same version in `package.json`.
 2. Run `npm run typecheck` and `npm test -- --run`.
-3. Run `npm run package`. The zip in `Zip-Files/` contains `manifest.json`, `README.md`, `LICENSE`, `docs/`, `dist/`, and `assets/`.
+3. Run `npm run package`. The zip in `Zip-Files/` contains `manifest.json`, `LICENSE`, `dist/`, and `assets/icon/`. For a Firefox (AMO) upload, also commit and run `npm run package:source` and upload `Zip-Files/HermidataV<version>-source.zip` as the source code.
 4. Load the extracted zip in Chrome and Firefox and check that it works.
 5. Open a pull request from `Development` into `main` using the release template (`?template=release.md`).
 6. After it merges, create a GitHub release for the version and attach the zip.
+
+### Building from source (for store reviewers)
+
+The extension's JavaScript is bundled and minified by Vite. To reproduce the submitted package from the source zip
+(or a checkout of the matching tag):
+
+- Node.js 22.14.0 and npm 10.9.2 (the versions used for releases; any OS)
+- From the root of the extracted source, run:
+
+```bash
+npm ci
+npm run build      # writes the bundled extension to dist/
+npm run package    # builds again, then writes Zip-Files/HermidataV<version>.zip
+```
+
+The build makes no network requests beyond `npm ci`, and gives byte-identical `dist/` output and zip on every run.
+The zip holds `manifest.json`, `LICENSE`, `dist/` (built from `scripts/` and `pages/`), and `assets/icon/`. It has no
+source maps, tests, or TypeScript sources. `npm run package:source` makes the source zip from the committed files with
+`git archive` (it leaves out `graphify-out/`, the generated code graph).
 
 ---
 
