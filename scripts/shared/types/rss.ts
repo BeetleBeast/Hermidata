@@ -124,6 +124,11 @@ export interface StartPickingMessage { action: "startPicking"; }
 
 export interface CancelPickingMessage { action: "cancelPicking"; }
 
+/** The background's answer to a pick result: "expired" when it no longer waited for one ( e.g. the worker was stopped ) */
+export interface PickResultResponse {
+    status: "ok" | "expired";
+}
+
 export type RuntimeMessage = ElementPickedMessage | PickingCancelledMessage | StartPickingMessage | CancelPickingMessage;
 export interface HermidataMigrationConfiguration {
     keepId: string;

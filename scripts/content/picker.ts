@@ -1,4 +1,8 @@
 
+import { sendToBackground } from "./messaging";
+import { Toast } from "./toast";
+import type { PickResultResponse } from "../shared/types";
+
 // Guard against double-injection if the user clicks "Pick Element" again
 // while a picking session is already active on this page.
 const w = window as unknown as { __elementPickerActive?: boolean };
@@ -108,7 +112,9 @@ export class ElementPicker {
         const data = this.lockedData;
         this.cleanup();
         const msg: ElementPickedMessage = { action: "elementPicked", data };
-        chrome.runtime.sendMessage(msg);
+        void sendToBackground<PickResultResponse>(msg).then(response => {
+            if (response?.status === "expired") Toast.show("This pick took too long. Please start it again from the popup.", 5000);
+        });
         this.callbacks.onCancel?.(); // reuse as "session over" signal? — see note below
     }
 
@@ -116,7 +122,7 @@ export class ElementPicker {
     public cancelPick(): void {
         this.cleanup();
         const msg: PickingCancelledMessage = { action: "pickingCancelled" };
-        chrome.runtime.sendMessage(msg);
+        void sendToBackground(msg);
         this.callbacks.onCancel?.();
     }
 

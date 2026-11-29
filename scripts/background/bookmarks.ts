@@ -343,7 +343,7 @@ async function getHermidataFromUrl(url?: string): Promise<HermidataModel | null>
 
     const allHermidata = Object.values(await getAllHermidata());
 
-    const hermidata = allHermidata.find(h => h.chapter.bookmarks[h.chapter.bookmarkInUse].url === url) ?? null;
+    const hermidata = allHermidata.find(h => h.chapter?.bookmarks?.[h.chapter.bookmarkInUse]?.url === url) ?? null;
 
     if (!hermidata) return null;
 

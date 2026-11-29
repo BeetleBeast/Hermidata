@@ -1,6 +1,7 @@
 import { dbAccess } from "../shared/db/Storage";
 import type { Hermidata, Settings } from "../shared/types";
 import { getElement } from "../shared/utils/Selection";
+import { ErrorMessage } from "../shared/utils/ErrorMessage";
 import { openLink } from "../shared/utils/StringOutput";
 import { feed } from "./build/feed";
 import { filter } from "./build/setFilter";
@@ -62,13 +63,18 @@ export class Controller {
         for (const builder of [this.feed, this.filter, this.filterLogic, this.merger, this.bulkOpen]) builder.setData(allHermidata);
 
         this.feed.reload();
+        // the options come from the data ( sites, years, ... ): build every section again, then FilterLogic wires them
+        this.filter.build();
         this.merger.reload();
         this.bulkOpen.reload();
         await this.filterLogic.reload();
     }
 
     private setEventListener() {
-        this.reloadData!.addEventListener('click', () => this.reload());
+        this.reloadData!.addEventListener('click', () => void this.reload().catch(error => new ErrorMessage("Could not reload the library.", undefined, {
+            consoleLevel: 'error',
+            details: [error]
+        }).sendMessage()));
         this.openReadingList?.addEventListener('click', () => void openLink('ReadingList.html', 'sameTab'));
 
         // viewMode toggle

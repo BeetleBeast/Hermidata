@@ -91,13 +91,7 @@ export class FilterLogic extends Sort {
 
         this.filters = await getLastLibraryFilters() ?? this.filters;
 
-        await this.generalFilterOptionLogic(this.libraryEntriesContainer);
-
-        // on tag search inclusion mode change, update filters
-        this.tagSearchToggle();
-
-        // star rating filter
-        await this.setStarRatingFilter();
+        await this.wireFilterOptions(this.libraryEntriesContainer);
 
         // text query inputs
         this.addTextQueryInputs(this.searchInput, this.autocompleteContainer);
@@ -111,6 +105,17 @@ export class FilterLogic extends Sort {
         this.filterReset?.addEventListener('click', async () => await this.resetFilters());
 
         this.countVisibleEntries();
+    }
+    /** Wires the options setFilter built ( checkboxes, tag search, star rating ); again each time they are rebuilt */
+    private async wireFilterOptions(filterContainer: HTMLDivElement): Promise<void> {
+        await this.generalFilterOptionLogic(filterContainer);
+
+        // on tag search inclusion mode change, update filters
+        this.tagSearchToggle();
+        this.tagsSearchInput?.addEventListener('input', (e) => this.handleTagsSearchInput(e));
+
+        // star rating filter
+        await this.setStarRatingFilter();
     }
     private toggleFilters() {
         if (!this.filterToggle || !this.libraryEntriesContainer) return;
@@ -130,8 +135,6 @@ export class FilterLogic extends Sort {
         searchInput?.addEventListener('input', (e) => this.handleSearchInput(e, autocompleteContainer));
         searchInput?.addEventListener('keydown', (e) => this.setupSearchBar(e, autocompleteContainer, '.autocomplete-item'));
         markAsCombobox(searchInput, autocompleteContainer);
-        // tags search bar
-        this.tagsSearchInput?.addEventListener('input', (e) => this.handleTagsSearchInput(e));
         // Author search bar
         this.AuthorSearchInput?.addEventListener('input', (e) => this.handleAuthorSearchInput(e));
         this.AuthorSearchInput?.addEventListener('keydown', (e) => this.setupSearchBar(e, autocompleteContainer, '#Author-filter-suggestions'));
@@ -168,8 +171,8 @@ export class FilterLogic extends Sort {
             let visible = passesFilters;
 
             if (visible && activeQueries.length > 0) {
-                const hermidata = new HermidataModel(this.AllHermidata[this.GetHashItem(item)]);
-                visible = activeQueries.every(q => this.getQueryItem(hermidata, q.value, q.type));
+                const data = this.AllHermidata[this.GetHashItem(item)];
+                visible = !!data && activeQueries.every(q => this.getQueryItem(new HermidataModel(data), q.value, q.type));
             }
             item.style.display = visible ? '' : 'none';
         }
@@ -187,8 +190,9 @@ export class FilterLogic extends Sort {
         }
         return Object.values(query).some(val => val);
     }
-    /** Entries were rebuilt: apply the saved filters, sort and search to them again */
+    /** Entries and filter options were rebuilt: wire the new options, then apply the saved filters, sort and search again */
     public async reload(): Promise<void> {
+        if (this.libraryEntriesContainer) await this.wireFilterOptions(this.libraryEntriesContainer);
         // entries are rebuilt visible, so the searchable flag has to be recomputed from the filters
         this.applyFiltersSortAndSearchToEntries(this.filters);
     }
@@ -457,6 +461,7 @@ export class FilterLogic extends Sort {
     private applyIndividualFilterToEntries(entry: HTMLDivElement, filters: Filters): void {
         const hashItem = this.GetHashItem(entry);
         const entryData = this.AllHermidata[hashItem];
+        if (!entryData) return; // its data is gone ( e.g. merged away ): the next rebuild drops the entry
 
         const inputs: FilterName = {
             novelType: entryData.novelType,
@@ -570,10 +575,8 @@ export class FilterLogic extends Sort {
 
             // Second check: Item passed filters, now check if it matches search
 
-            const hashItem = this.GetHashItem(item);
-            const hermidata = new HermidataModel(this.AllHermidata[hashItem]);
-
-            const matchFilter = this.getQueryItem(hermidata, query.toLowerCase(), queryType);
+            const data = this.AllHermidata[this.GetHashItem(item)];
+            const matchFilter = !!data && this.getQueryItem(new HermidataModel(data), query.toLowerCase(), queryType);
 
             // Show only if it passes BOTH filters AND search
             item.style.display = matchFilter ? '' : 'none';
@@ -585,7 +588,7 @@ export class FilterLogic extends Sort {
             const hashItem = this.GetHashItem(item);
             const hermidata = this.AllHermidata[hashItem];
             return hermidata;
-        });
+        }).filter(Boolean);
 
         return visibleItems;
     }

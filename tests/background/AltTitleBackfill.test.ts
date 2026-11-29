@@ -8,10 +8,22 @@ const env = vi.hoisted(() => ({
     alarms: new Set<string>(),
     failIds: new Set<string>(),
     looked: [] as string[],
+    // runs once, inside the next read of the progress / of all items, to land a Stop in the middle of a batch
+    duringRead: null as null | (() => Promise<void>),
+    duringAllItems: null as null | (() => Promise<void>),
 }));
+async function runHook(name: 'duringRead' | 'duringAllItems'): Promise<void> {
+    const hook = env[name];
+    env[name] = null;
+    await hook?.();
+}
 
 vi.mock('../../scripts/shared/db/Storage', () => ({
-    getAllHermidata: vi.fn(async () => structuredClone(env.items)),
+    getAllHermidata: vi.fn(async () => {
+        const items = structuredClone(env.items);
+        await runHook('duringAllItems');
+        return items;
+    }),
     getSettings: vi.fn(async () => ({ ExtensionBehaviour: { AltTitleLookup: { Enable: env.enabled } } })),
 }));
 vi.mock('../../scripts/shared/utils/BrowserCompat', () => ({
@@ -19,7 +31,11 @@ vi.mock('../../scripts/shared/utils/BrowserCompat', () => ({
         runtime: { getURL: () => '' },
         storage: {
             local: {
-                get: vi.fn(async (key: string) => ({ [key]: structuredClone(env.local[key]) })),
+                get: vi.fn(async (key: string) => {
+                    const stored = { [key]: structuredClone(env.local[key]) };
+                    await runHook('duringRead');
+                    return stored;
+                }),
                 set: vi.fn(async (values: Record<string, unknown>) => { Object.assign(env.local, structuredClone(values)); }),
             },
         },
@@ -45,6 +61,7 @@ vi.mock('../../scripts/background/altTitles', () => ({
     }),
 }));
 
+import { runAltTitleLookup } from '../../scripts/background/altTitles';
 import { BACKFILL_ALARM, countBackfill, resumeBackfill, runBackfillBatch, startBackfill, stopBackfill } from '../../scripts/background/altTitleBackfill';
 import { BACKFILL_BATCH_SIZE, BACKFILL_STATE_KEY, backfillLabel, backfillMinutes, dueForBackfill, type BackfillState } from '../../scripts/shared/lookup/backfill';
 
@@ -63,6 +80,8 @@ beforeEach(() => {
     env.alarms.clear();
     env.failIds.clear();
     env.looked = [];
+    env.duringRead = null;
+    env.duringAllItems = null;
 });
 
 describe('dueForBackfill', () => {
@@ -158,6 +177,34 @@ describe('backfill batches', () => {
         await stopBackfill();
         expect(state()).toMatchObject({ running: false, done: 3 });
         expect(env.alarms.has(BACKFILL_ALARM)).toBe(false);
+    });
+
+    it('stays stopped when Stop comes while a batch counts what is left', async () => {
+        addItems(3);
+        env.local[BACKFILL_STATE_KEY] = { running: true, total: 3, done: 0, startedAt: new Date().toISOString() };
+        vi.mocked(runAltTitleLookup).mockImplementationOnce(async id => {
+            env.looked.push(id);
+            env.duringAllItems = stopBackfill; // the count after the lookups
+            return 'error'; // ends the batch with items left, so it would write "running" back
+        });
+        await runBackfillBatch();
+
+        expect(state()).toMatchObject({ running: false });
+        expect(env.alarms.has(BACKFILL_ALARM)).toBe(false);
+    });
+
+    it('stays stopped when Stop comes while the progress is read', async () => {
+        addItems(3);
+        env.local[BACKFILL_STATE_KEY] = { running: true, total: 3, done: 0, startedAt: new Date().toISOString() };
+        vi.mocked(runAltTitleLookup).mockImplementationOnce(async id => {
+            env.looked.push(id);
+            env.duringRead = stopBackfill; // the read sees "running", then Stop lands before it is written back
+            return 'matched';
+        });
+        await runBackfillBatch();
+
+        expect(state()).toMatchObject({ running: false });
+        expect(env.looked).toHaveLength(1);
     });
 
     it('carries on with an unfinished backfill after a restart', async () => {

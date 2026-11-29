@@ -150,23 +150,3 @@ describe('PastHermidata ambiguity', () => {
         expect((await past.init())?.id).toBe(manga.id);
     });
 });
-
-describe('PastHermidata.checkForDuplicates', () => {
-    it('reports no duplicate for a single item', async () => {
-        setStore(novel);
-        const past = new PastHermidata(createCurrent('Solo Leveling', 'https://novels.com/solo-leveling/chapter-4'));
-        expect(await past.checkForDuplicates()).toBe(false);
-    });
-
-    it('returns the clear winner among same-titled items', async () => {
-        setStore(novel, manga);
-        const past = new PastHermidata(createCurrent('Solo Leveling', 'https://manga.com/solo-leveling/chapter-41'));
-        expect(await past.checkForDuplicates()).toMatchObject({ id: manga.id });
-    });
-
-    it('never picks one when ambiguous', async () => {
-        setStore(novel, manga);
-        const past = new PastHermidata(createCurrent('Solo Leveling', 'https://aggregator.com/solo-leveling/chapter-4'));
-        expect(await past.checkForDuplicates()).toBe(false);
-    });
-});

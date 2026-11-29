@@ -2,7 +2,7 @@ import { logConsoleError } from "../shared/utils/ErrorMessage";
 import { getHermidataWithRss } from "../rss/load"
 import { ext } from "../shared/utils/BrowserCompat"
 import { putAllRawFeeds } from "../shared/db/db"
-import type { DetectedFeed, Filters, Hermidata, RawFeed } from "../shared/types"
+import type { DetectedFeed, Filters, Hermidata, QueuedNovelSave, RawFeed, SaveNovelResponse, SaveTargetOptions } from "../shared/types"
 import { updateCurrentBookmarkAndIcon, writeToBookmarks } from "./bookmarks"
 import { writeToSheet } from "./sheets"
 import { HermidataModel } from "../shared/utils/HermidataSelector"
@@ -17,8 +17,8 @@ import { scheduleAltTitleLookup, storedKeyOf } from "./altTitles"
 
 let rssCache: Record<string, Hermidata> | null = null
 let rssCachePromise: Promise<Record<string, Hermidata>> | null = null
-type SaveNovelResponse = true | { success: false; errors: string[] }
-const pendingNovelSaves = new Map<string, Promise<SaveNovelResponse>>()
+const runningNovelSaves = new Map<string, Promise<SaveNovelResponse>>()
+const queuedNovelSaves = new Map<string, QueuedNovelSave>()
 
 export function initRssCache() {
     void rebuildRssCache().then(refreshBadgeFrom);
@@ -67,28 +67,50 @@ export function handleInvalidateRSS(sendResponse: (r: unknown) => void): true {
     return true
 }
 
-export function handleSaveNovel(data: Hermidata, args: { allowedSendSHeet: boolean, allowedSendBookmark: boolean }, sendResponse: (r: unknown) => void): true {
+export function handleSaveNovel(data: Hermidata, args: SaveTargetOptions, sendResponse: (r: unknown) => void): true {
     void saveNovelDirect(data, args).then(sendResponse);
     return true;
 }
 
-export async function saveNovelDirect(data: Hermidata, args: { allowedSendSHeet: boolean, allowedSendBookmark: boolean }): Promise<SaveNovelResponse> {
-    const pendingSave = pendingNovelSaves.get(data.id);
-    if (pendingSave) return pendingSave;
+/** One save per item at a time; a save asked for meanwhile runs after it, with the newest data asked for */
+export function saveNovelDirect(data: Hermidata, args: SaveTargetOptions): Promise<SaveNovelResponse> {
+    const running = runningNovelSaves.get(data.id);
+    return running ? queueNovelSave(data, args, running) : startNovelSave(data, args);
+}
 
-    const savePromise = saveNovel(data, args);
-    pendingNovelSaves.set(data.id, savePromise);
+function startNovelSave(data: Hermidata, args: SaveTargetOptions): Promise<SaveNovelResponse> {
+    const save = saveNovelSafely(data, args).finally(() => {
+        if (runningNovelSaves.get(data.id) === save) runningNovelSaves.delete(data.id);
+    });
+    runningNovelSaves.set(data.id, save);
+    return save;
+}
+
+function queueNovelSave(data: Hermidata, args: SaveTargetOptions, running: Promise<SaveNovelResponse>): Promise<SaveNovelResponse> {
+    const queued = queuedNovelSaves.get(data.id);
+    if (queued) {
+        Object.assign(queued, { data, args });
+        return queued.result;
+    }
+    const next = { data, args } as QueuedNovelSave;
+    next.result = running.then(() => {
+        queuedNovelSaves.delete(data.id);
+        return startNovelSave(next.data, next.args);
+    });
+    queuedNovelSaves.set(data.id, next);
+    return next.result;
+}
+
+async function saveNovelSafely(data: Hermidata, args: SaveTargetOptions): Promise<SaveNovelResponse> {
     try {
-        return await savePromise;
+        return await saveNovel(data, args);
     } catch (error) {
         logConsoleError('[Background] Save failed:', error);
         return { success: false, errors: [error instanceof Error ? error.message : String(error)] };
-    } finally {
-        if (pendingNovelSaves.get(data.id) === savePromise) pendingNovelSaves.delete(data.id);
     }
 }
 
-async function saveNovel(data: Hermidata, args: { allowedSendSHeet: boolean, allowedSendBookmark: boolean }): Promise<SaveNovelResponse> {
+async function saveNovel(data: Hermidata, args: SaveTargetOptions): Promise<SaveNovelResponse> {
     const hermidata = new HermidataModel(data);
     const errors: string[] = [];
     

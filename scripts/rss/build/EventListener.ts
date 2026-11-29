@@ -36,12 +36,11 @@ export class EventListener extends RssBuild {
         }
         for (let items of allItems) {
             const item = this.getEntriesItem(items) || this.getNotificationItem(items);
-            if (!item) {
-                console.log('isn\'t a item');
-                return;
-            }
-            const hashItem = this.GetHashItem(item);
-            const entry = new HermidataModel(this.AllHermidata[hashItem]);
+            const hashItem = item ? this.GetHashItem(item) : null;
+            const stored = hashItem ? this.AllHermidata[hashItem] : undefined;
+            // one item without data leaves only that item without listeners, not every item after it
+            if (!hashItem || !stored) continue;
+            const entry = new HermidataModel(stored);
             items.addEventListener('contextmenu', (e) => this.rightMouseClickOnItem(e, false, entry.hasRSS()));
             makeButtonLike(items, this.describeItem(this.AllHermidata[hashItem]), 'link');
             items.onclick = () => this.clickOnItem(this.AllHermidata[hashItem], false);
@@ -191,11 +190,12 @@ export class EventListener extends RssBuild {
             return;
         }
         const hashItem = this.GetHashItem(item);
-        const entry = new HermidataModel(this.AllHermidata[hashItem]);
-        if (!entry) {
+        const stored = this.AllHermidata[hashItem];
+        if (!stored) {
             console.warn("Entry not found for hash:", hashItem);
             return;
         }
+        const entry = new HermidataModel(stored);
         
         const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
         if (!tab?.id) {
@@ -219,11 +219,12 @@ export class EventListener extends RssBuild {
             return;
         }
         const hashItem = this.GetHashItem(item);
-        const entry = new HermidataModel(this.AllHermidata[hashItem]);
-        if (!entry) {
+        const stored = this.AllHermidata[hashItem];
+        if (!stored) {
             console.warn("Entry not found for hash:", hashItem);
             return;
         }
+        const entry = new HermidataModel(stored);
         const newTitle = await customPrompt("Add alternate:");
         if (!newTitle) return;
     
@@ -247,11 +248,12 @@ export class EventListener extends RssBuild {
             return;
         }
         const oldKey = this.GetHashItem(item);
-        const oldData = new HermidataModel(this.AllHermidata[oldKey]);
-        if (!oldData) {
+        const stored = this.AllHermidata[oldKey];
+        if (!stored) {
             console.warn("No data found for this item");
             return;
         }
+        const oldData = new HermidataModel(stored);
         const newTitle = await customPrompt(`Renaming to:`, {defaultValue: oldData.title});
         if (!newTitle || newTitle.trim() === oldData.title.trim()) {
             console.log("Rename canceled or unchanged");
@@ -280,7 +282,7 @@ export class EventListener extends RssBuild {
         // update UI
         const titleEl = item.querySelector(".hermidata-item-title");
         if (titleEl) titleEl.textContent = newTitle;
-        item.className = item.className.replace(oldKey, newKey);
+        item.dataset.hashKey = newKey; // the key lives in data-hash-key ( GetHashItem ), not in the class
     
         console.log(`[Hermidata] Renamed "${oldData.title}" → "${newTitle}"`);
         await this.reloadContent(getElement<HTMLDivElement>("#RSS-Notification")!, getElement<HTMLDivElement>("#All-RSS-entries")!)

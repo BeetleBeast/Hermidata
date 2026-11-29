@@ -503,3 +503,16 @@ type Only<T, U> = T & {
 };
 
 export type OnlyPlainHermidata = Only<Hermidata, HermidataModel>;
+export type SaveTargetOptions = {
+    allowedSendSHeet: boolean;
+    allowedSendBookmark: boolean;
+};
+
+export type SaveNovelResponse = true | { success: false; errors: string[] };
+
+/** A save waiting for the running save of the same item; a newer call replaces its data */
+export type QueuedNovelSave = {
+    data: Hermidata;
+    args: SaveTargetOptions;
+    result: Promise<SaveNovelResponse>;
+};
