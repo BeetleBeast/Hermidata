@@ -477,7 +477,7 @@ class HermidataController {
     }
     private confirmNovelTypeChange(older: Hermidata, newType: AnyNovelType): Promise<boolean> {
         const msg = `
-            The Novel Type of "${older.title}" will changed from "${older.novelType}" to "${newType}".
+            The Novel Type of "${older.title}" will change from "${older.novelType}" to "${newType}".
 
             Are you sure you want to change it?
         `;

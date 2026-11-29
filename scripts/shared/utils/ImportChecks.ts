@@ -45,3 +45,19 @@ export function parseHermidataImport(json: unknown): Record<string, Hermidata> {
     if (Object.keys(json).length === 0) throw new ImportError("This file holds no items.");
     return json as Record<string, Hermidata>;
 }
+
+const countItems = (count: number) => `${count} item${count === 1 ? "" : "s"}`;
+
+/**
+ * What an import of library items tells the user. Items already in the library are never overwritten, so the
+ * text says so: importing a file the library already holds would otherwise look like it did nothing.
+ * @param source where the items came from, as it reads after "from" ( "the file" )
+ */
+export function importResultText(added: number, kept: number, source: string): string {
+    const one = kept === 1;
+    if (added === 0) {
+        return `No new items in ${source}. ${one ? "Its 1 item is" : `All ${countItems(kept)} are`} already in your library and ${one ? "was" : "were"} left unchanged.`;
+    }
+    const keptText = kept === 0 ? "" : ` ${countItems(kept)} already in your library ${one ? "was" : "were"} left unchanged, not updated from the file.`;
+    return `Imported ${countItems(added)} from ${source}.${keptText}`;
+}

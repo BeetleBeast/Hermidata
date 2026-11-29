@@ -80,18 +80,6 @@ export abstract class Sort extends LibraryBuilder {
             const dateB = new Date(getData(b).meta[key] || 0).getTime();
             return reverse ? dateA - dateB : dateB - dateA;
         };
-        const compareTypeAndTitle = (a: HTMLDivElement, b: HTMLDivElement, reverse: boolean = false) => {
-            // Sort by type
-            // and then alphabetical
-            const typeA = getData(a).novelType;
-            const typeB = getData(b).novelType;
-            const titleA = getData(a).title?.toLowerCase() || '';
-            const titleB = getData(b).title?.toLowerCase() || '';
-            const positionSorterByType = reverse ? typeB.localeCompare(typeA) : typeA.localeCompare(typeB);
-            const positionSortByTitle = reverse ? titleB.localeCompare(titleA) : titleA.localeCompare(titleB);
-            if (positionSorterByType === 0) return positionSortByTitle;
-            return positionSorterByType || positionSortByTitle;
-        };
         const compareAuthor = (a: HTMLDivElement, b: HTMLDivElement, reverse: boolean = false) => {
             const authorA = getData(a).meta?.author?.toLowerCase() || '';
             const authorB = getData(b).meta?.author?.toLowerCase() || '';

@@ -1,5 +1,5 @@
 import { ext } from "../../shared/utils/BrowserCompat";
-import { getElement, setElement } from "../../shared/utils/Selection";
+import { getElement } from "../../shared/utils/Selection";
 import { DEFAULT_SHEET_NAME, isValidGoogleSheetUrl, resolveSheetName } from "../../shared/sheets/sheetConfig";
 import type { SheetCheck } from "../../shared/types";
 import { Build } from "../build";

@@ -95,7 +95,6 @@ export class HermidataService {
         const url = this.hermidata.GetUrl();
         if (!url) return
         const currentUrlSource = new URL(url).hostname.replace(/^www\./, "");
-        const savedUrlSource = new URL(this.hermidata.GetUrl()).hostname.replace(/^www\./, "");
         const possibleRSSSource = this.hermidata.GetLatestRssFeed()?.domain;
         const altSources = this.hermidata.meta.altSources;
 
@@ -103,12 +102,9 @@ export class HermidataService {
         if (!altSources.includes(currentUrlSource)) this.hermidata.meta.altSources.push(currentUrlSource);
         // check if RSS source is different / isn't saved in alt sources
         if (possibleRSSSource && !altSources.includes(possibleRSSSource)) this.hermidata.meta.altSources.push(possibleRSSSource);
-        // check if current url source is different from saved url source
         // NOTE: hermidata.source is the latest source used NOT the first used
         // NOTE: first used is the first item in altSources
-        if (currentUrlSource !== savedUrlSource) this.hermidata.source = currentUrlSource;
-
-        if (this.hermidata.source.trim() === undefined || this.hermidata.source === '') this.hermidata.source = currentUrlSource;
+        if (!this.hermidata.source.trim()) this.hermidata.source = currentUrlSource;
 
         // remove duplicates & empty entries
         this.hermidata.meta.altSources = Array.from( new Set(this.hermidata.meta.altSources) ).filter(Boolean);
@@ -121,8 +117,6 @@ export class HermidataService {
         if (this.hermidata.GetHistory()?.length >= 20) this.hermidata.ShiftHistory();
 
         this.hermidata.PushHistory(this.hermidata.GetChapter(), new Date().toISOString());
-        // only unique entries in history
-        this.hermidata.SetHistory(Array.from( new Set(this.hermidata.GetHistory())));
     }
     private async saveBookmarkOrAndSheet(allowed: {allowedSendBookmark: boolean, allowedSendSHeet: boolean }): Promise<boolean> {
         if (!this.hermidata) throw new Error("Hermidata not initialized.");

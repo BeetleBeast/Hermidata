@@ -69,7 +69,6 @@ export class ExtensionBehavior extends Build {
     private readonly autoUpdateNovelStatusAllValue = getElement<HTMLInputElement>("#autoUpdateNovelStatusAllValue");
 
     private readonly saveTarget = document.querySelectorAll<HTMLInputElement>('input[name="SaveCollection"]')
-    private readonly spreadsheetTarget = getElement<HTMLInputElement>("#SaveToGoogleSpreadsheet");
     private readonly spreadsheetTargetReminder = getElement<HTMLElement>("#spreadsheetTargetReminder");
 
     public async init() {

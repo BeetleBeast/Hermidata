@@ -256,7 +256,7 @@ function dedupeContainerTexts(texts: string[]): string[] {
     });
 }
 
-export function getMultipleTitles(data: PickedElementData, separator = '\n'): string[] | null {
+export function getMultipleTitles(data: PickedElementData): string[] | null {
 
     const deduped = dedupeContainerTexts(data.leafTexts);
     return deduped.length > 0 ? deduped : null;

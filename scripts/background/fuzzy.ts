@@ -4,7 +4,6 @@ import { getChapterFromTitle, TrimTitle } from "../shared/utils/StringOutput";
 import { getSettings } from "../shared/db/Storage";
 import type { Settings } from "../shared/types";
 import { findNestedFolder, getBookmarkChildren, getFolderRootId } from "./bookmarks";
-import { setState, settingsCashed } from "./state";
 import { HermidataModel } from "../shared/utils/HermidataSelector";
 import type { FuzzyBookmarkMatches, FuzzyHermidataMatches, FuzzyMatchResult } from "../shared/types/rss";
 
@@ -17,9 +16,7 @@ const fuzzyCache = new Map();
  */
 async function hasRelatedBookmark(currentTab: chrome.tabs.Tab): Promise<FuzzyMatchResult>  {
     const BrowserRoot = getFolderRootId(); // the folder addBookmark files into
-    const settings = settingsCashed ?? await getSettings();
-
-    if (settingsCashed === null) setState.settingsCashed(settings);
+    const settings = await getSettings();
 
     if (!settings) return { type: 'none' };
 
@@ -66,7 +63,7 @@ function getFolderPathsFromMapping(settings: Settings): string[] {
     }
     
     // Remove duplicates (in case multiple type/status combos resolve to same path)
-    return [...folderPaths].flat();
+    return [...folderPaths];
 }
 
 

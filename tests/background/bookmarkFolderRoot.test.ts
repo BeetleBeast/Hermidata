@@ -45,7 +45,7 @@ vi.mock("../../scripts/shared/db/Storage", () => ({
     getAllHermidata: vi.fn(async () => Object.fromEntries(tree.items.map((item: any) => [item.id, item]))),
 }));
 vi.mock("../../scripts/background/fuzzy", () => ({ hasRelatedBookmarkCached: vi.fn() }));
-vi.mock("../../scripts/background/state", () => ({ allHermidataCashed: null, currentBookmark: null, setState: vi.fn() }));
+vi.mock("../../scripts/background/state", () => ({ currentBookmark: null, setState: vi.fn() }));
 vi.mock("../../scripts/background/tabs", () => ({ updateIcon: vi.fn() }));
 vi.mock("../../scripts/settings/build/FolderMapping", () => ({ FolderMapping: {} }));
 

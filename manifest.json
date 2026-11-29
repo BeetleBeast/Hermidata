@@ -18,7 +18,6 @@
         "declarativeNetRequestWithHostAccess"
     ],
     "host_permissions": [ "https://*.googleapis.com/*", "*://*/*" ],
-    "optional_host_permissions": [ "*://*/*" ],
     "browser_specific_settings": {
         "gecko": {
             "id": "{8cc11236-9806-4fa0-a3fa-8bf55309a1d0}",
@@ -48,16 +47,6 @@
             "128": "assets/icon/icon128.png"
         }
     },
-    "web_accessible_resources": [{
-        "resources": [
-            "dist/pages/Library.html",
-            "dist/pages/Overview.html",
-            "dist/pages/ReadingList.html",
-            "dist/scripts/RSS.js",
-            "dist/assets/*"
-    ],
-        "matches": ["<all_urls>"]
-    }],
     "options_page": "dist/pages/settings.html",
     "options_ui": {
         "page": "dist/pages/settings.html",

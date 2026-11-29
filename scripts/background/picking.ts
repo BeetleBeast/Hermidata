@@ -25,8 +25,6 @@ chrome.runtime.onMessage.addListener((msg: RuntimeMessage, sender) => {
 
 class ElementPicker {
 
-    private currentTabId: number | null = null;
-
     public async init(entry: HermidataModel, tabId: number) {
 
         if (!entry) return;
@@ -43,10 +41,6 @@ class ElementPicker {
         
         // normalize titles
         entry = this.normalizeTitles(newTitle, entry);
-        
-
-        // give feedback to user
-        await this.giveFeedback();
 
         // Save to storage
         await saveHermidata(entry.id, entry.toJSON());
@@ -63,23 +57,7 @@ class ElementPicker {
         return entry;
     }
 
-    private async giveFeedback() {
-        if (this.currentTabId) return;
-
-        console.warn("No current tab ID found.");
-
-        const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-        const tab = tabs.at(0);
-        if (!tab?.id) {
-            console.warn("No active tab found.");
-            return null;
-        }
-        this.currentTabId = tab.id;
-    }
-
     private async getPickerElement(tabId: number): Promise<PickedElementData | null> {
-        this.currentTabId = tabId;
-
         await chrome.tabs.sendMessage(tabId, { action: "startPicking" });
 
         return new Promise<PickedElementData | null>((resolve) => pendingPicks.set(tabId, resolve));

@@ -9,7 +9,7 @@ import { levenshteinDistance } from "../../popup/core/Past";
 import { generateHermidataHash, normalizeTag, TrimTitle } from "../../shared/utils/StringOutput";
 import { HermidataModel } from "../../shared/utils/HermidataSelector";
 import { ErrorMessage, Message } from "../../shared/utils/ErrorMessage";
-import { ImportError, parseHermidataImport, parseSettingsImport } from "../../shared/utils/ImportChecks";
+import { ImportError, importResultText, parseHermidataImport, parseSettingsImport } from "../../shared/utils/ImportChecks";
 
 export class ImportsAndExports extends Build {
 
@@ -52,9 +52,7 @@ export class ImportsAndExports extends Build {
     /** Stores the new items only: an item already in the library keeps its progress and markers */
     private async importItems(items: Record<string, Hermidata>, source: string): Promise<void> {
         const skipped = await this.saveAllHermidatas(items);
-        const added = Object.keys(items).length - skipped;
-        const kept = skipped ? ` ${skipped} already in your library were kept as they are.` : "";
-        new Message(`Imported ${added} item${added === 1 ? "" : "s"} from ${source}.${kept}`).sendMessage();
+        new Message(importResultText(Object.keys(items).length - skipped, skipped, source)).sendMessage();
     }
     private reportFileReadError(fileDescription: string, error: DOMException | null): void {
         new ErrorMessage(`Could not read the selected ${fileDescription}.`, undefined, {
@@ -281,7 +279,7 @@ export class ImportsAndExports extends Build {
             const imported = parseSettingsImport(JSON.parse(await file.text()), await this.db.getSettings());
             await this.db.setSettings(imported);
 
-            alert("Settings imported successfully!");
+            new Message("Settings imported. Settings the file does not have were kept as they are.").sendMessage();
         } catch (err) {
             this.reportImportError("Could not import settings. Check the selected file and try again.", err);
         }
@@ -339,9 +337,10 @@ export class ImportsAndExports extends Build {
                 const importedData: Record<string, RawFeed> | RawFeed[] = JSON.parse(target?.result as string);
 
                 // feeds are stored by url, so saving the imported ones replaces a stored feed with the same url and keeps the rest
-                await this.db.setAllRawFeeds(Object.values(importedData));
+                const feeds = Object.values(importedData);
+                await this.db.setAllRawFeeds(feeds);
 
-                console.log("Hermidata import + merge complete!");
+                new Message(`Imported ${feeds.length} RSS feed${feeds.length === 1 ? "" : "s"}. A stored feed with the same address was replaced; the others were kept.`).sendMessage();
             } catch (error) {
                 new ErrorMessage("Could not import RSS feeds.", undefined, {
                     consoleLevel: "error",
@@ -421,7 +420,7 @@ export class ImportsAndExports extends Build {
                 // Save merged result
                 await this.db.setSettings( mergedSettings );
 
-                console.log("FolderMapping import + merge complete!");
+                new Message("Folder mapping imported. Parts of it the file does not have were kept as they are.").sendMessage();
             } catch (error) {
                 new ErrorMessage("Could not import folder mappings.", undefined, {
                     consoleLevel: "error",
@@ -461,7 +460,7 @@ export class ImportsAndExports extends Build {
     private async deleteSyncData() {
         try {
             await ext.storage.sync.clear();
-            console.log("SyncData deleted!");
+            new Message("Sync data deleted.").sendMessage();
         } catch (error) {
             new ErrorMessage("Could not delete sync data.", undefined, {
                 consoleLevel: "error",
@@ -490,7 +489,7 @@ export class ImportsAndExports extends Build {
                 // Save merged result
                 await ext.storage.sync.set(mergedDataObject);
 
-                console.log("FolderMapping import + merge complete!");
+                new Message("Sync data imported. Keys the file does not have were kept as they are.").sendMessage();
             } catch (error) {
                 new ErrorMessage("Could not import sync data.", undefined, {
                     consoleLevel: "error",
@@ -548,7 +547,7 @@ export class ImportsAndExports extends Build {
                 if (Object.keys(importedData).length === 0) {
                     throw new ImportError("No manga were found in this file. Choose a MyAnimeList manga list export (.xml).");
                 }
-                await this.importItems(importedData, "MyAnimeList");
+                await this.importItems(importedData, "the MyAnimeList file");
             } catch (error) {
                 this.reportImportError("Could not import MyAnimeList data.", error);
             }
