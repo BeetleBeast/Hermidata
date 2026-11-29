@@ -41,10 +41,7 @@ class ElementPicker {
 
         // start picking
         const picked = await this.getPickerElement(tabId);
-        if (!picked) {
-            console.log('picker cancelled');
-            return;
-        }
+        if (!picked) return;
         // get all new alt. titles
         const newTitle = getMultipleTitles(picked);
         if (!newTitle) return;

@@ -1,3 +1,4 @@
+import { debugLog, debugGroup, debugGroupEnd } from "../shared/utils/Log";
 import { CalcDiff, PastHermidata } from "../popup/core/Past";
 import { FolderMapping } from "../settings/build/FolderMapping";
 import { getChapterFromTitle, TrimTitle } from "../shared/utils/StringOutput";
@@ -70,14 +71,13 @@ function getFolderPathsFromMapping(settings: Settings): string[] {
 async function detectFuzzyHermidata(currentTab: chrome.tabs.Tab, threshold = 0.8): Promise<{hasValidFuzzyHermidata: boolean, fuzzyMatches: FuzzyHermidataMatches[]}> {
     const fuzzyMatches: FuzzyHermidataMatches[] = [];
     const allHermidata = await PastHermidata.getAllHermidata();
-    console.groupCollapsed("Fuzzy Bookmark Detection");
+    debugGroup("Fuzzy Bookmark Detection");
     if (!currentTab.title || !currentTab.url) {
-        console.groupEnd();
+        debugGroupEnd();
         throw new Error("No title or url");
     }
-    console.log("Current tab:", currentTab.title);
     const trimmedTitle = TrimTitle.trimTitle(currentTab.title, currentTab.url).title;
-    console.log("Current tab trimmed: ", trimmedTitle)
+    debugLog(`Current tab: "${currentTab.title}", trimmed: "${trimmedTitle}"`);
     for (const element of Object.keys(allHermidata)) {
         const index = element;
 
@@ -91,11 +91,11 @@ async function detectFuzzyHermidata(currentTab: chrome.tabs.Tab, threshold = 0.8
                 chapter: hermidata.GetChapter() || Number.NaN,
                 similarity: score
             });
-            console.warn(`[Fuzzy Match ${score.toFixed(2)}] "${hermidata.title}" ↔ "${trimmedTitle}"`);
+            debugLog(`[Fuzzy Match ${score.toFixed(2)}] "${hermidata.title}" ↔ "${trimmedTitle}"`);
         }
     }
 
-    console.groupEnd();
+    debugGroupEnd();
     const hasValidFuzzyHermidata = fuzzyMatches.length > 0;
     return {hasValidFuzzyHermidata, fuzzyMatches};
 }
@@ -133,9 +133,7 @@ async function detectFuzzyBookmark(currentTab: chrome.tabs.Tab, folderPaths: str
                     similarity: score
                 });
 
-                console.warn(
-                    `[Fuzzy Match ${score.toFixed(2)}] "${bookmark.title}" ↔ "${currentTab.title}" in folder "${folderPath}"`
-                );
+                debugLog(`[Fuzzy Match ${score.toFixed(2)}] "${bookmark.title}" ↔ "${currentTab.title}" in folder "${folderPath}"`);
             }
         }
     }

@@ -1,3 +1,4 @@
+import { debugLog } from "../../shared/utils/Log";
 import { ErrorMessage, logConsoleError } from "../../shared/utils/ErrorMessage";
 
 import { TrimTitle, generateBookmarkId, generateHermidataHash } from "../../shared/utils/StringOutput";
@@ -35,7 +36,7 @@ export async function updateChapterProgress( hermidata: HermidataModel, pastProm
 
             entry.Update(saveKey, hermidata, newChapterNumber);
             await saveHermidata(saveKey, entry.toJSON());
-            console.log(`[HermidataV3] Updated ${hermidata.title} to chapter ${newChapterNumber}`);
+            debugLog(`[HermidataV3] Updated ${hermidata.title} to chapter ${newChapterNumber}`);
         }
         return true
     } catch (error) {
@@ -145,7 +146,7 @@ export async function appendAltTitle(newTitle: string, entry: Hermidata): Promis
     const entryKey = hermidata.id || generateHermidataHash(hermidata.title, hermidata.novelType);
 
     await saveHermidata(entryKey, hermidata.toJSON());
-    console.log(`[Hermidata] Added alt title "${trimmed}" for ${hermidata.title}`);
+    debugLog(`Added alt title "${trimmed}" for ${hermidata.title}`);
 }
 
 /**

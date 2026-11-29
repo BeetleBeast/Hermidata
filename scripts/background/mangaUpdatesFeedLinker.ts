@@ -1,3 +1,4 @@
+import { debugLog, debugTable, debugGroup, debugGroupEnd } from "../shared/utils/Log";
 import { getAllHermidata, getSettings, setAllRawFeeds } from "../shared/db/Storage";
 import { backgroundAlarms } from "../shared/sync/syncAlarms";
 import { ext } from "../shared/utils/BrowserCompat";
@@ -92,7 +93,7 @@ export function runMangaUpdatesFeedBatch(): Promise<boolean> {
 async function runBatch(): Promise<boolean> {
     const settings = await getSettings();
     if (!isMangaUpdatesFeedsEnabled(settings)) {
-        console.log('[Hermidata] MangaUpdates feeds: off ( needs this setting and "Look up alt titles online" ), nothing linked');
+        debugLog('MangaUpdates feeds: off ( needs this setting and "Look up alt titles online" ), nothing linked');
         await ext.storage.local.remove(MANGAUPDATES_PROGRESS_KEY).catch(() => {}); // hides the progress bar
         return false;
     }
@@ -111,7 +112,7 @@ async function runBatch(): Promise<boolean> {
 
     const counts = `${scan.linked} have the feed, ${scan.unsubscribed} unsubscribed, ${scan.notMatched} not matched by the alt-title lookup, ${scan.waiting} waiting to be tried again ( no MangaUpdates match, or a feed that would not link ), ${scan.coverOnly.length} linked without a cover`;
     if (!batch.length) {
-        console.log(`[Hermidata] MangaUpdates feeds: nothing to link. ${counts}`);
+        debugLog(`MangaUpdates feeds: nothing to link. ${counts}`);
         await storeProgress({ ...idleProgress, total, done: scan.linked, waiting: scan.waiting }, retryAfter);
         return false;
     }
@@ -177,12 +178,12 @@ async function runBatch(): Promise<boolean> {
         coversLeft,
     }, retryAfter);
 
-    console.groupCollapsed(`[Hermidata] MangaUpdates feeds - linked ${rawFeeds.length}${coversTried ? `, ${coversSet} of ${coversTried} covers added` : ''} of ${results.length}${more ? ` ( ${left} more, a batch every minute )` : ''}`);
-    console.log(`Left out: ${counts}`);
+    debugGroup(`[Hermidata] MangaUpdates feeds - linked ${rawFeeds.length}${coversTried ? `, ${coversSet} of ${coversTried} covers added` : ''} of ${results.length}${more ? ` ( ${left} more, a batch every minute )` : ''}`);
+    debugLog(`Left out: ${counts}`);
     if (throttled && !unavailable) console.warn(`MangaUpdates is throttling or slow ( ${streak} in a row ), continuing in ${formatDuration(pauseMs)}: ${throttled.reason}`);
     if (unavailable) console.warn(`MangaUpdates did not answer, the feed check retries in the next hour: ${unavailable}`);
-    console.table(results);
-    console.groupEnd();
+    debugTable(results);
+    debugGroupEnd();
     return more;
 }
 

@@ -1,3 +1,4 @@
+import { debugLog, debugGroup, debugGroupEnd } from "../shared/utils/Log";
 import { logConsoleError } from "../shared/utils/ErrorMessage";
 import { ext } from "../shared/utils/BrowserCompat";
 import type { FeedItem, FeedExtras, RawFeed, Hermidata } from "../shared/types/index";
@@ -86,7 +87,7 @@ export function checkFeedsForUpdates(): Promise<void> {
 export function handleReloadRss(): true {
     const now = Date.now();
     if (now - lastFeedCheck < MANUAL_COOLDOWN_MS) {
-        console.log('[RSS] Skipping - already checked recently');
+        debugLog('[RSS] Skipping - already checked recently');
         return true;
     }
     setState.lastFeedCheck(now);
@@ -143,7 +144,7 @@ async function fetchAllFeeds(): Promise<boolean> {
     }
     if (linkedBy.size === 0) return false;
 
-    console.groupCollapsed(`[Hermidata] RSS check - ${linkedBy.size} feeds`);
+    debugGroup(`[Hermidata] RSS check - ${linkedBy.size} feeds`);
     const changedItems = new Map<string, Hermidata>();
     const changedRawFeeds: RawFeed[] = [];
 
@@ -177,7 +178,7 @@ async function fetchAllFeeds(): Promise<boolean> {
             logConsoleError(`[Hermidata] [✕] Failed to check feed ${url}:`, err);
         }
     }
-    console.groupEnd();
+    debugGroupEnd();
 
     if (changedRawFeeds.length) await setAllRawFeeds(changedRawFeeds);
     // a cache refresh, not a user edit: not pushed to sync and meta.updated is left alone
@@ -193,7 +194,7 @@ function applyToItem(hermidata: Hermidata, url: string, item: FeedItem): boolean
     const isNewer = applyLatestItem(feed, item);
     feed.lastFetched = new Date().toISOString();
     if (isNewer) {
-        console.log(`[Hermidata] New release for ${hermidata.title}: ${item.title}`);
+        debugLog(`New release for ${hermidata.title}: ${item.title}`);
         if (Number.isFinite(item.chapter) && item.chapter > (hermidata.chapter.latest || 0)) hermidata.chapter.latest = item.chapter;
     }
     return isNewer || !hadSeen;

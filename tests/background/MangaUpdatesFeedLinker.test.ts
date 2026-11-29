@@ -50,6 +50,9 @@ import { MAX_THROTTLE_PAUSE_MS, MAX_THROTTLE_STREAK } from '../../scripts/shared
 import { MANGAUPDATES_BATCH_SIZE, MANGAUPDATES_PROGRESS_KEY, MANGAUPDATES_RETRY_KEY, mangaUpdatesFeedUrl } from '../../scripts/shared/lookup/mangaUpdatesFeeds';
 import { updateUnreadBadge } from '../../scripts/background/rssNotify';
 import { rebuildRssCache } from '../../scripts/background/rssCache';
+import { consoleLabel } from '../../scripts/shared/utils/Log';
+
+const LOG_LABEL = consoleLabel('log');
 
 const muFeed = (title: string, chapter: number) => `<?xml version="1.0" encoding="UTF-8" ?><rss version="2.0"><channel>
   <title>${title} - Releases on MangaUpdates</title><link>https://www.mangaupdates.com/series/abc/x</link>
@@ -104,7 +107,7 @@ describe('the batch', () => {
 
         expect(more).toBe(false);
         expect(fetcher).not.toHaveBeenCalled();
-        expect(log).toHaveBeenCalledWith(expect.stringContaining('MangaUpdates feeds: off'));
+        expect(log).toHaveBeenCalledWith(...LOG_LABEL, expect.stringContaining('MangaUpdates feeds: off'));
     });
 
     it('links matched items, skipping unsubscribed ones, and refreshes the popup data', async () => {
@@ -196,7 +199,7 @@ describe('the batch', () => {
 
         expect(fetcher).not.toHaveBeenCalled();
         expect(store.linked).toEqual([]);
-        expect(log).toHaveBeenCalledWith(expect.stringContaining('needs this setting and "Look up alt titles online"'));
+        expect(log).toHaveBeenCalledWith(...LOG_LABEL, expect.stringContaining('needs this setting and "Look up alt titles online"'));
     });
 });
 

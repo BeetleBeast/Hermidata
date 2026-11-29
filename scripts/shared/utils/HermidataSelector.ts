@@ -652,7 +652,6 @@ export class HermidataModel implements Hermidata {
     private isoToLocal(rawDate: string, locale?: string): string {
         const isoDate = rawDate.includes('T') ? rawDate : rawDate + 'T00:00:00';
         if (isoDate.includes('/')) {
-            console.trace('slash found');
             const isoDateWithoutSlash = isoDate.replaceAll('/', '-');
             const list = isoDateWithoutSlash.split('T')[0].split('-').map(String);
             // reverse order

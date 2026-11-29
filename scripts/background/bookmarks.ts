@@ -1,3 +1,4 @@
+import { debugLog } from "../shared/utils/Log";
 import { browserApi, ext } from "../shared/utils/BrowserCompat";
 import type { FuzzyMatchResult, InputArraySheetType, ShouldReplaceOrBlockReturn, ShouldReplaceReturn } from "../shared/types/index";
 import { getAllHermidata, getSettings } from "../shared/db/Storage";
@@ -33,12 +34,12 @@ export async function writeToBookmarks(hermidata: HermidataModel) {
     const decision = shouldReplaceOrBlock(hermidata.toInputArraySheetRow(), rows, false);
     if (decision.action === "append") {
         await addBookmark(hermidata);
-        console.log("Added bookmark entry.");
+        debugLog("Added bookmark entry.");
     } else if (decision.action === "replace") {
         await replaceBookmark(hermidata, decision);
-        console.log("Replaced bookmark entry.");
+        debugLog("Replaced bookmark entry.");
     } else {
-        console.log("Skipping bookmark entry.");
+        debugLog("Skipping bookmark entry.");
     }
 }
 
@@ -81,14 +82,12 @@ async function addBookmark(hermidata: HermidataModel) {
     const pathSegments = folderMapPath.split('/').filter(Boolean);
     const finalFolderId: string = await createNestedFolders(pathSegments);
     const bookmarkTitle = formatBookmarkTitle(settings.ExtensionBehaviour.BookmarkTitleFormat, bookmarkTitleValues(hermidata));
-    const bookmark = await createBookmark({
+    await createBookmark({
         parentId: finalFolderId,
         title: bookmarkTitle,
         url: hermidata.GetUrl()
     });
-    console.log("Created bookmark", bookmark);
     updateCurrentBookmarkAndIcon(hermidata.getBookmark().color);
-    console.log('Change Icon');
 }
 async function replaceBookmark(hermidata: HermidataModel, decision: ShouldReplaceReturn) {
     const { replacedURL: OldURL, replaceID: OldID } = decision;
@@ -111,17 +110,14 @@ async function replaceBookmark(hermidata: HermidataModel, decision: ShouldReplac
         // Move to new folder if needed
         if (bookmarkToUpdate.parentId !== finalFolderId) {
             await moveBookmark(bookmarkToUpdate.id, finalFolderId);
-            console.log("Moved bookmark to new folder");
+            debugLog("Moved bookmark to new folder");
         }
-        const updated = await updateBookmark(bookmarkToUpdate.id, {title:bookmarkTitle, url: hermidata.GetUrl()});
-
-        console.log("Updated bookmark", updated);
+        await updateBookmark(bookmarkToUpdate.id, {title:bookmarkTitle, url: hermidata.GetUrl()});
     } else {
         console.warn("Old bookmark not found, adding new one.");
         await addBookmark(hermidata);
     }
     updateCurrentBookmarkAndIcon(hermidata.getBookmark().color);
-    console.log('Change Icon');
 }
 
 

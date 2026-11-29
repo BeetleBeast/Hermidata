@@ -1,3 +1,4 @@
+import { debugLog, debugTable, debugGroup, debugGroupEnd } from "../../shared/utils/Log";
 import { PastHermidata } from "../../popup/core/Past";
 import { findAllByTitleOrAlt, findByTitleOrAlt, generateRawFeedId, TrimTitle } from "../../shared/utils/StringOutput";
 import { resolveItem } from "../../popup/core/ItemResolver";
@@ -62,7 +63,6 @@ export class Subscribe extends RssBuild {
         if (this.autoSubscriberHasFoundFeed) return; // re-check after every async call
 
         if (this.matchedFeed) {
-            console.log('found matching feed:', this.matchedFeed);
             subscribeBtn.disabled = false
             subscribeBtn.textContent = this.hermidata.rss.length ? "Add another RSS Feed" : "Subscribe to RSS Feed";
             subscribeBtn.title = "subscribe to receive notifications"
@@ -93,7 +93,7 @@ export class Subscribe extends RssBuild {
             // a saved item ( also one picked in the chooser ) is linked by its id; an unsaved page falls back to its title
             await linkRSSFeed(currentTitle, currentType, this.hermidata.GetUrl(), this.matchedFeed, this.hermidata.id || undefined);
             await this.reloadContent(notificationSection, allItemSection);
-            console.log('Linked RSS to extension');
+            debugLog('Linked RSS to extension');
 
         } catch (e) {
             if (e instanceof AmbiguousItemError) {
@@ -167,9 +167,8 @@ export class Subscribe extends RssBuild {
 
         const matches: match[] = [];
 
-        console.groupCollapsed('Scanning for matching feeds...');
-        console.log('Raw Feeds:', Object.keys(allRawFeeds).length);
-        console.log('All Hermidata Without RSS:', Object.keys(allHermidata).length);
+        debugGroup('Scanning for matching feeds...');
+        debugLog(`${Object.keys(allRawFeeds).length} raw feeds, ${Object.keys(allHermidata).length} saved items without RSS`);
 
         // asked once for the whole scan ( every question is a message to the background )
         const settings = await this.db.getSettings();
@@ -182,7 +181,7 @@ export class Subscribe extends RssBuild {
                 await this.db.removeRawFeedByUrl(RawFeed.url);
                 // remove from local
                 await removeRawFeedFromLocal(RawFeed.url);
-                console.info(`Raw feed with url ${RawFeed.url} has no items and has been removed from storage.`);
+                debugLog(`Raw feed with url ${RawFeed.url} has no items and has been removed from storage.`);
                 continue;
             }
             const rawFeedTitle = RawFeed.latestItem.title ?? RawFeed.title; // use latest item title if available otherwise use raw feed title ( some feeds have no items )
@@ -213,20 +212,19 @@ export class Subscribe extends RssBuild {
             else if (threshold < 1.0 && allowSimilarityScanning) {
                 const possibleMatch = await HermidataMigration.findPotentialSameHermidata(rawFeedTitleTrimmed, allHermidata, threshold); // 90% at least match
                 if (possibleMatch.amountFound === 0 || !possibleMatch.result) {
-                    console.log(`No possible matches found for "${rawFeedTitleTrimmed}" (threshold: ${threshold})`); 
+                    debugLog(`No possible matches found for "${rawFeedTitleTrimmed}" (threshold: ${threshold})`); 
                     continue;
                 }
                 if (possibleMatch.amountFound > 1) {
                     console.warn(`Found ${possibleMatch.amountFound} possible matches for "${rawFeedTitleTrimmed}" (threshold: ${threshold})`);
                     continue;
                 }
-                console.table(possibleMatch);
                 matches.push({ RawFeed, Hermidata: this.AllHermidata[possibleMatch.result.key] });
             }
         }
-        console.log(`Found ${matches.length} matching feeds.`);
-        console.table(matches);
-        console.groupEnd();
+        debugLog(`Found ${matches.length} matching feeds.`);
+        debugTable(matches);
+        debugGroupEnd();
         if (matches.length > 0) return matches;
         return null;
     }

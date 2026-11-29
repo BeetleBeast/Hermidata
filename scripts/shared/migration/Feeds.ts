@@ -1,3 +1,4 @@
+import { debugLog } from "../utils/Log";
 import type { Feed, FeedItem, Hermidata, RawFeed, SeenMarker, Settings } from "../types";
 import { feedChapter, isNewerItem, readChapterOf, seenFromItem } from "../utils/Unread";
 
@@ -62,5 +63,5 @@ export async function runFeedsSeenMigration(
     const changed = migrateFeedsToSeen(Object.values(await getAll()), await getRawFeeds());
     if (changed.length) await putAll(changed);
     await db.put('settings', true as unknown as Settings, FEEDS_SEEN_MIGRATION_FLAG);
-    console.log(`[DB] Feeds: ${changed.length} items moved from "Notified" to "seen"`);
+    debugLog(`[DB] Feeds: ${changed.length} items moved from "Notified" to "seen"`);
 }

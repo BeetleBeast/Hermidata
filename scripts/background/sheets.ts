@@ -1,3 +1,4 @@
+import { debugLog } from "../shared/utils/Log";
 import { getGoogleSheetURL, getSettings } from "../shared/db/Storage";
 import { appendRange, classifySheetCheck, dataRange, extractSpreadsheetId, resolveSheetName, rowRange } from "../shared/sheets/sheetConfig";
 import type { InputArraySheetType, SheetCheck } from "../shared/types/index";
@@ -82,13 +83,13 @@ async function writeRow(token: string, hermidata: HermidataModel): Promise<void>
 
     if (decision.action === "append") {
         await appendRow(token, target, dataArray);
-        console.log("Added new entry.", dataArray);
+        debugLog("Added sheet entry.");
     } else if (decision.action === "replace") {
         if (!decision.rowIndex) throw new Error("Row index not found.");
         await updateRow(token, target, decision.rowIndex, dataArray);
-        console.log("Replaced/updated entry.", dataArray);
+        debugLog("Replaced sheet entry.");
     } else {
-        console.log("Skipping entry.");
+        debugLog("Skipping sheet entry.");
     }
 
 }
