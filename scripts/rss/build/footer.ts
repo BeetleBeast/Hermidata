@@ -48,7 +48,7 @@ export class Footer extends RssBuild {
         LibraryButton.addEventListener('click', () => openLink('./Library.html', 'newTab'), { signal })
     }
     private setVersion(): void {
-        setElement("#version", el => el.innerHTML = chrome.runtime.getManifest().version);
+        setElement("#version", el => el.textContent = chrome.runtime.getManifest().version);
     }
 
     private async removeNotificationFromBackEnd() {

@@ -1,11 +1,12 @@
 {
   "name": "hermidata",
   "version": "0.29.0",
-  "description": "Browser extension (Chromium and Firefox) to track reading and watching progress across novels, manga, anime, and other serialized content, with a local library, markers, RSS chapter tracking, optional library sync, and optional Google Sheets sync.",
+  "description": "Browser extension (Chromium and Firefox) to track reading and watching progress for novels, manga and anime, with RSS chapter alerts, a library, optional library sync and optional Google Sheets sync.",
   "scripts": {
     "dev": "concurrently -n main,content -c blue,green \"vite build --watch --mode development --config vite.config.ts\" \"vite build --watch --mode development --config vite.content.config.ts\"",
     "build": "vite build && vite build --config vite.content.config.ts",
     "package": "npm run build && node tools/package.mjs",
+    "package:source": "node tools/package-source.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest",
     "bench": "vitest bench --run",
@@ -13,6 +14,10 @@
     "sync:server": "node -e \"require('fs').mkdirSync('.dav-server',{recursive:true})\" && rclone serve webdav .dav-server --addr 127.0.0.1:8080 --user hermidata --pass hermidata"
   },
   "type": "module",
+  "engines": {
+    "node": ">=22.14.0",
+    "npm": ">=10.9.2"
+  },
   "keywords": [],
   "author": "X.K. BeetleBeast",
   "license": "MIT",

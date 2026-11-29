@@ -6,8 +6,10 @@ import { deflateRawSync, crc32 } from 'node:zlib';
 
 const root = join(import.meta.dirname, '..');
 
-// The built extension plus its docs and license. pages/ and public/ are bundled into dist/ by Vite.
-const INCLUDE = ['manifest.json', 'README.md', 'LICENSE', 'docs', 'dist', 'assets'];
+// Only what the installed extension loads, plus the license. pages/, public/ and assets/styles/ are bundled
+// into dist/ by Vite, so assets/icon/ is the only part of assets/ the manifest and the build reference.
+// The source for store review is packaged separately by `npm run package:source`.
+const INCLUDE = ['manifest.json', 'LICENSE', 'dist', 'assets/icon'];
 const EXCLUDE = [/\.map$/, /\.ts$/, /(^|\/)\.env/, /secret/i, /hidden/i, /(^|\/)tests?\//];
 
 function listFiles(path) {
@@ -17,11 +19,10 @@ function listFiles(path) {
     return readdirSync(full).flatMap(name => listFiles(`${path}/${name}`));
 }
 
-function dosDateTime(date) {
-    const time = (date.getHours() << 11) | (date.getMinutes() << 5) | (date.getSeconds() >> 1);
-    const day = ((date.getFullYear() - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate();
-    return { time, day };
-}
+// Every entry gets the same fixed timestamp (1980-01-01 00:00, the earliest DOS date) instead of the file's mtime,
+// so the same build gives a byte-identical zip on any machine or checkout.
+const FIXED_TIME = 0;
+const FIXED_DAY = (0 << 9) | (1 << 5) | 1;
 
 function buildZip(paths) {
     const locals = [];
@@ -35,7 +36,8 @@ function buildZip(paths) {
         const body = stored ? data : deflated;
         const name = Buffer.from(path, 'utf8');
         const crc = crc32(data);
-        const { time, day } = dosDateTime(statSync(join(root, path)).mtime);
+        const time = FIXED_TIME;
+        const day = FIXED_DAY;
 
         const local = Buffer.alloc(30);
         local.writeUInt32LE(0x04034b50, 0);

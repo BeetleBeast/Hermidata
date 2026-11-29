@@ -257,8 +257,8 @@ Firefox), find Hermidata, and inspect its service worker / background page. Mess
   browser extensions store credentials. It is never synced and never put in exports. Prefer an app password you
   can revoke.
 - **Host permission:** Hermidata asks for permission to contact the server you enter, when you click **Test
-  connection** or **Save and switch**. On Chromium browsers this permission is already covered by the extension's
-  site access and no prompt appears.
+  connection** or **Save and switch**. The extension's site access already covers it, so no prompt appears unless
+  you restricted that access (Chromium) or turned it off for that site (Firefox).
 - **Browser sync** stores the same compressed file in your browser account's sync storage, under that vendor's
   privacy terms.
 
@@ -430,8 +430,13 @@ need OAuth (Google Drive, Dropbox, OneDrive) are not planned unless requested.
 ### Notes for the store listing and privacy policy
 
 - The `alarms` permission is used to check the WebDAV server for changes every 5 minutes.
-- `optional_host_permissions` (`*://*/*`) lets the user grant access to their own server at runtime; nothing is
-  requested at install time for it.
+- There are no `optional_host_permissions`. The manifest's `host_permissions` (`*://*/*`, plus
+  `https://*.googleapis.com/*` for Sheets) already cover any WebDAV server. When the user clicks **Test
+  connection** or **Save and switch**, Hermidata calls `permissions.request()` for that one server's origin
+  (`<scheme>://<host>/*`, every port). The browser prompts only if that access is not granted yet, for example after
+  the user restricted the extension's site access or revoked it in Firefox; otherwise it resolves without a prompt.
+- No permission is specific to sync. `storage` holds the per-device config (URL, username, password in
+  `storage.local`) and browser sync (`storage.sync`).
 - Privacy policy: when the user configures a WebDAV server, the library is sent to that server and the
   credentials are stored locally on the device. No data goes to the developer or any other third party.
 - Privacy policy: optional end-to-end encryption of the synced library (AES-256-GCM, key derived from a passphrase
