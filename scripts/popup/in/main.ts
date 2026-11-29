@@ -1,3 +1,4 @@
+import { debugLog, debugTable } from "../../shared/utils/Log";
 import { ErrorMessage, logConsoleError, WarningMessage } from "../../shared/utils/ErrorMessage";
 
 import { ext } from '../../shared/utils/BrowserCompat';
@@ -117,9 +118,7 @@ class HermidataController {
     }
 
     public async init(): Promise<void> {
-        console.time('[POPUP] init: get-settings');
         const settings = await db.getSettings();
-        console.timeEnd('[POPUP] init: get-settings');
 
         this.populateUI(settings);
         setClassicLoading(false);
@@ -163,7 +162,7 @@ class HermidataController {
     private async checkForDuplicates(): Promise<void> {
         await this.duplicate.init();
         const duplicates = await this.duplicate.findPotentialDuplicates(0.9);
-        if (duplicates.length > 0) console.table(duplicates);
+        if (duplicates.length > 0) debugTable(duplicates);
     }
 
     private forceSetClassic() {
@@ -296,7 +295,7 @@ class HermidataController {
                     new WarningMessage(`The saved item uses an unavailable reading status: ${this.pastHermidata.chapter.bookmarks[this.pastHermidata.chapter.bookmarkInUse].readStatus}.`).sendMessage();
                 }
             }
-        } else console.log('[Main Popup] no past hermidata')
+        }
     }
 
     private async saveSheet(): Promise<void> {
@@ -479,7 +478,7 @@ class HermidataController {
             return false;
         }
         // 3. return
-        console.log(`Merged "${older.title}" with "${newer.title}"`);
+        debugLog(`Merged "${older.title}" with "${newer.title}"`);
         return merged;
     }
     private async updateSettings(settings: Settings): Promise<void> {

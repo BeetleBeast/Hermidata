@@ -1,3 +1,4 @@
+import { debugLog } from "../../shared/utils/Log";
 import { logConsoleError } from "../../shared/utils/ErrorMessage";
 import { levenshteinDistance } from "../../popup/core/Past";
 import { ext } from "../../shared/utils/BrowserCompat";
@@ -552,7 +553,7 @@ export class FolderMapping extends Build {
             await this.refresh();
 
             this.temporaryStatus( `Rule added: ${type ?? 'any'} + ${status ?? 'any'} → ${path}`, this.saveStatusFolderMapping_newOverrides)
-            console.log(`[FolderMapping] Added rule: ${type ?? 'any'} + ${status ?? 'any'} → ${path}`)
+            debugLog(`[FolderMapping] Added rule: ${type ?? 'any'} + ${status ?? 'any'} → ${path}`)
         } catch (err) {
             const message = err instanceof Error ? err.message : 'Unknown error'
             logConsoleError('[FolderMapping] addFolderMappingRule:', message)
@@ -582,7 +583,7 @@ export class FolderMapping extends Build {
             await this.refresh();
 
             this.temporaryStatus(`Rule removed`, this.saveStatusFolderMapping_overrides)
-            console.log(`[FolderMapping] Removed rule: ${OriginalName}`)
+            debugLog(`[FolderMapping] Removed rule: ${OriginalName}`)
         } catch (err) {
             const message = err instanceof Error ? err.message : 'Unknown error'
             logConsoleError('[FolderMapping] removeAliasFromFolderMapping:', message)
@@ -606,7 +607,7 @@ export class FolderMapping extends Build {
 
             this.temporaryStatus(`Rule removed`, this.saveStatusFolderMapping_overrides)
 
-            console.log(`[FolderMapping] Removed rule: ${type ?? 'any'} + ${status ?? 'any'}`)
+            debugLog(`[FolderMapping] Removed rule: ${type ?? 'any'} + ${status ?? 'any'}`)
 
         } catch (err) {
             const message = err instanceof Error ? err.message : 'Unknown error'

@@ -95,7 +95,6 @@ export class PastHermidata {
 
         return getHermidataViaKey(key).catch(error => {
             logConsoleError('Extension error: Failed Premise getHermidata: ',error);
-            console.log('Key',key,'\n', '\n','this.hermidata', this.hermidata);
             return null;
         })
     }

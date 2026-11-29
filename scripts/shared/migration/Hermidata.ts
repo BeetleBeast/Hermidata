@@ -1,3 +1,4 @@
+import { debugLog, debugTable, debugGroup, debugGroupEnd } from "../utils/Log";
 import { logConsoleError } from "../utils/ErrorMessage";
 import { CalcDiff, PastHermidata } from "../../popup/core/Past";
 import { makeHermidata } from "../../popup/core/save";
@@ -46,7 +47,7 @@ export class HermidataMigration {
         const entries = Object.entries(data);
         const duplicates = [];
 
-        console.group("[Duplication] Duplicate Title Scan");
+        debugGroup("[Duplication] Duplicate Title Scan");
 
         for (let i = 0; i < entries.length; i++) {
             const [keyA, valA] = entries[i];
@@ -70,16 +71,13 @@ export class HermidataMigration {
                         score
                     });
 
-                    console.warn(
-                        `[DUPLICATE ${score.toFixed(2)}]`,
-                        `(${valA.source}) "${valA.title}" ↔ (${valB.source}) "${valB.title}"`
-                    );
+                    debugLog(`[DUPLICATE ${score.toFixed(2)}] (${valA.source}) "${valA.title}" ↔ (${valB.source}) "${valB.title}"`);
                 }
             }
         }
-        console.info(`Scan complete: found ${duplicates.length} potential duplicates.`);
+        debugLog(`Scan complete: found ${duplicates.length} potential duplicates.`);
 
-        console.groupEnd();
+        debugGroupEnd();
 
         return duplicates;
     }
@@ -93,16 +91,15 @@ export class HermidataMigration {
         await this.migrateOldHashes();
 
         // Step 2: scan for duplicates
-        console.log("Scanning for duplicates after migration...");
         const duplicates = await this.findPotentialDuplicates(threshold);
 
         if (!duplicates.length) {
-            console.log("No duplicates found after migration.");
+            debugLog("No duplicates found after migration.");
             return [];
         }
 
         console.warn(`Found ${duplicates.length} potential duplicates.`);
-        console.table(
+        debugTable(
             duplicates.map(d => ({
                 Title_A: d.title_A,
                 Title_B: d.title_B,
@@ -115,7 +112,7 @@ export class HermidataMigration {
             await this.autoMergeDuplicate(dup.key_A, dup.key_B);
         }
 
-        console.log("All possible duplicates processed.");
+        debugLog("All possible duplicates processed.");
         return duplicates;
     }
     /**
@@ -143,10 +140,7 @@ export class HermidataMigration {
     
         const newerHashType = HermidataMigration.detectHashType(newer);
         const olderHashType = HermidataMigration.detectHashType(older);
-        console.log(`Auto-merging "${older.title}" → "${newer.title}"`,
-            `\n newer hash: ${newerHashType}`,
-            `\n older hash: ${olderHashType}`
-        );
+        debugLog(`Auto-merging "${older.title}" → "${newer.title}" ( newer hash: ${newerHashType}, older hash: ${olderHashType} )`);
         // check if Hash is the old way
         // Use your existing mergeTwoHermidata logic
         const merged: Hermidata | Error = await HermidataMigration.mergeTwoHermidata(newer, older,
@@ -157,7 +151,7 @@ export class HermidataMigration {
         // Save and remove the old entry key
         if (!(merged instanceof Error)) {
             await moveHermidata(older.id, merged.id, merged);
-            console.log(`Merged "${older.title}" into "${newer.title}"`);
+            debugLog(`Merged "${older.title}" into "${newer.title}"`);
         } else {
             logConsoleError(`Merge failed for:`, older.title, newer.title);
         }
@@ -185,7 +179,7 @@ export class HermidataMigration {
         }
         if (HermidataFound.length > 1) {
             console.warn(`Found ${HermidataFound.length} potential Hermidata for title "${title}":`);
-            console.table(
+            debugTable(
                 HermidataFound.map(d => ({
                     TitleA: d.titleFound,
                     TitleB: d.titleGiven,
@@ -223,8 +217,7 @@ export class HermidataMigration {
         const data = this.AllHermidata || await getAllHermidata();
         const obj1 = data[id1];
         const obj2 = data[id2];
-        const finalObj = await HermidataMigration.migrationSteps(obj1, obj2);
-        console.log('finalObj is: ',finalObj)
+        await HermidataMigration.migrationSteps(obj1, obj2);
     }
     /**
      * Manual Entry to compare two entries and get a similarity score
@@ -273,15 +266,15 @@ export class HermidataMigration {
             }
         }
 
-        console.table(results);
-        console.info(`Found ${results.length} entries using the old hash method.`);
+        debugTable(results);
+        debugLog(`Found ${results.length} entries using the old hash method.`);
         return results;
     }
 
     private async migrateOldHashes() {
         const oldEntries = await this.detectOldHashEntries();
         if (!oldEntries.length) {
-            console.log("No old-hash entries found — everything is already up to date!");
+            debugLog("No old-hash entries found.");
             return;
         }
 
@@ -297,7 +290,7 @@ export class HermidataMigration {
             }
         }
 
-        console.log(`Finished migrating ${oldEntries.length} entries to new hash.`);
+        debugLog(`Finished migrating ${oldEntries.length} entries to new hash.`);
     }
     /**
      * Entry to migrate duplicates by user selection
@@ -306,14 +299,13 @@ export class HermidataMigration {
      */
     public async migrateAndCheckDuplicates(): Promise<DuplicationResult[]> {
         await this.migrateOldHashes();
-        console.log("Now scanning for duplicates...");
         const duplicates = await this.findPotentialDuplicates(0.9);
 
         if (duplicates.length === 0) {
-            console.log("No duplicates found after migration.");
+            debugLog("No duplicates found after migration.");
         } else {
             console.warn(`Found ${duplicates.length} potential duplicates.`);
-            console.table(duplicates.map(d => ({
+            debugTable(duplicates.map(d => ({
                 TitleA: d.title_A,
                 TitleB: d.title_B,
                 Score: d.score.toFixed(2)
@@ -348,7 +340,6 @@ export class HermidataMigration {
             const migrated = await this.mergeTwoHermidata(newer, older);
             return migrated; // Stop after successful merge
         } else {
-            console.log("User canceled migration; switching it up");
             // Confirm with clear indication which is which
             let New_older = newer;
             let New_newer = older
@@ -358,7 +349,6 @@ export class HermidataMigration {
                 const migrated = await this.mergeTwoHermidata(New_newer, New_older);
                 return migrated; // Stop after successful merge
             } else {
-                console.log("User canceled migration; keeping newer data.");
                 return newer;
             }   
         }
@@ -679,7 +669,7 @@ export class HermidataMigration {
         if (!confirmed) return false;
         const merged = await this.mergeTwoHermidata(newer, older);
         if (!merged) return false;
-        console.log(`Merged "${older.title}" with "${newer.title}"`);
+        debugLog(`Merged "${older.title}" with "${newer.title}"`);
         return true;
     }
 
@@ -722,8 +712,6 @@ export class HermidataMigration {
         const db = await getDb();
         const alreadyMigrated = await db.get('settings', FEEDS_V2_FLAG);
         if (alreadyMigrated) return;
-
-        console.log('[DB] Starting migration to Feeds V2...');
 
         // reads that reject: a library that failed to load would look like one without feeds, and every raw feed would go
         const [ feeds, hermidata ] = await Promise.all([

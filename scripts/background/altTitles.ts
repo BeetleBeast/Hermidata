@@ -1,3 +1,4 @@
+import { debugLog } from "../shared/utils/Log";
 import { getHermidataViaKey, getSettings, saveHermidata } from "../shared/db/Storage";
 import { logConsoleError } from "../shared/utils/ErrorMessage";
 import { generateHermidataHash } from "../shared/utils/StringOutput";
@@ -59,6 +60,6 @@ async function lookUp(id: string): Promise<ExternalLookupStatus | null> {
     if (!fresh) return null;
     const { item: updated, added } = applyPatch(fresh, patch);
     await saveHermidata(id, updated);
-    if (added.length) console.log(`[AltTitles] Added ${added.length} alt title(s) for ${updated.title}`);
+    if (added.length) debugLog(`[AltTitles] Added ${added.length} alt title(s) for ${updated.title}`);
     return patch.external.status;
 }

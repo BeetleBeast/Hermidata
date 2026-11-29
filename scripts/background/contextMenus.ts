@@ -1,3 +1,4 @@
+import { debugLog } from "../shared/utils/Log";
 import { logConsoleError } from "../shared/utils/ErrorMessage";
 import { ext } from "../shared/utils/BrowserCompat";
 import type { Settings } from "../shared/types/index";
@@ -61,7 +62,7 @@ function createContextMenu(info: chrome.contextMenus.OnClickData, Settings: Sett
         Hermidata.SetFromTab({ currentChapter: chapter, pageTitle: title ?? "", url: url });
         Hermidata.SetDefaultContextMenuValues(date, tags, notes);
         handleSaveNovel(Hermidata, { allowedSendSHeet: spreadSheetTarget, allowedSendBookmark: bookmarkTarget }, response => {
-            if (response === true) console.log("[Background - Context Menu]: Saved");
+            if (response === true) debugLog("[Background - Context Menu]: Saved");
             else logConsoleError("[Background - Context Menu] Save failed:", response);
         });
     })

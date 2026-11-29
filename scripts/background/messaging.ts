@@ -1,3 +1,4 @@
+import { debugLog } from "../shared/utils/Log";
 import { ext } from "../shared/utils/BrowserCompat"
 import { getSettings } from "../shared/db/Storage"
 import { countBookmarkRenames, renameBookmarks, updateCurrentBookmarkAndIcon } from "./bookmarks"
@@ -68,7 +69,7 @@ export function initInstalled() {
             if (!settings) ext.runtime.openOptionsPage();
         } else if (details.reason === "update") {
             const thisVersion = ext.runtime.getManifest().version;
-            console.log(`Updated to version ${thisVersion}`);
+            debugLog(`Updated to version ${thisVersion}`);
             // open settings after an update to fix bug from V?
             if (!settings) ext.runtime.openOptionsPage();
         }

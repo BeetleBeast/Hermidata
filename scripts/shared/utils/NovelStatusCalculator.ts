@@ -1,3 +1,4 @@
+import { debugTable, debugGroup, debugGroupEnd } from "./Log";
 import { getAllHermidata, getSettings, saveAllHermidata } from "../db/Storage";
 import { resolveAutoSetStatusMode } from "./SettingsValues";
 import type { AnyNovelStatus, AnyNovelType, AutoSetStatusMode, Hermidata, NovelType } from "../types";
@@ -158,9 +159,9 @@ export async function applyNovelStatusUpdates(now: number = Date.now()): Promise
 
         if (changed.length) {
             await saveAllHermidata(changed);
-            console.groupCollapsed(`[Novel Status Calculator] changed ${changes.length} statuses`);
-            console.table(changes);
-            console.groupEnd();
+            debugGroup(`[Novel Status Calculator] changed ${changes.length} statuses`);
+            debugTable(changes);
+            debugGroupEnd();
         }
         return changes;
     } catch (err) {

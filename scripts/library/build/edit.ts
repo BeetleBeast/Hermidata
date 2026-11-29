@@ -1,3 +1,4 @@
+import { debugLog } from "../../shared/utils/Log";
 import { CONTENT_RATING, DEMOGRAPHIC_TAGS } from "../../shared/constants";
 import { getAllTags } from "../../shared/db/Storage";
 import type { CommitChange, CommitOptions, ContentRating, CoverSource, Hermidata, SaveState, Settings } from "../../shared/types";
@@ -499,9 +500,7 @@ export class EditDetail extends LibraryBuilder {
         try {
             await this.db.removeHermidata(id);
             delete this.AllHermidata[id];
-            console.log(`[Hermidata] %cRemoved Hermidata%c \nDeleted at ${new Date().toLocaleString()} | id: ${id} | title: ${this.hermidata.title} `,
-                'color: red; font-weight: bold;', 'color: inherit; font-weight: normal;'
-            );
+            debugLog(`Removed "${this.hermidata.title}" ( id ${id} )`);
             openLink('./Library.html', 'sameTab');
         } catch (error) {
             new ErrorMessage('Could not delete this entry.', undefined, { details: [error] }).sendMessage();

@@ -1,4 +1,5 @@
 
+import { debugLog } from "../../shared/utils/Log";
 import { defaultSettings } from "../../shared/constants";
 import { type Hermidata, type Settings } from "../../shared/types";
 import { ErrorMessage } from "../../shared/utils/ErrorMessage";
@@ -224,12 +225,11 @@ export class TagManagement extends Build {
     }
     private async saveAllTagColoring() {
         await this.saveTagColoring(this.tagColoring);
-        console.log("Tag colors saved.");
     }
     private async saveTagColoring(tagColoringInput: { [tag: string]: string }) {
         const settings = await this.db.getSettings();
         await this.db.setSettings({ ...settings, TagManagement: { ...settings.TagManagement, tagColoring: tagColoringInput } });
-        console.log("Tag colors saved.");
+        debugLog("Tag colors saved.");
     }
 
 
