@@ -275,7 +275,7 @@ export class FeedItem {
     private createSVGItemTitle(title: string): SVGTitleElement {
         const svgNS = "http://www.w3.org/2000/svg";
         const elTitle = document.createElementNS(svgNS, 'title');
-        elTitle.innerHTML = title;
+        elTitle.textContent = title;
         return elTitle;
     }
     private async getItemInfo(key: string, item: HermidataModel): Promise<ItemInfo> {
