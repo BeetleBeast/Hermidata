@@ -31,13 +31,21 @@ sync and a phone on your WebDAV server do not see each other's changes.
 ## What gets synced
 
 - **Your whole library** (entries, markers, tags, notes, metadata), as one compressed file.
-- **Deletions.** A deleted entry stays deleted on other devices, as long as they sync within 30 days.
+- **Deletions.** A deleted entry stays deleted on other devices, as long as they sync before the deletion is
+  forgotten: **Remember deletions for (days)** in Settings, 30 days unless you change it (1 to 3650).
+- **Related titles** (main story, sequel, side story, …). Every title of a group lists the others, so
+  the group travels with its titles. An entry from a device that is not updated yet arrives with titles linked
+  as `adaptation` turned into the main story, like every entry of an older version is brought up to date. Deleting, renaming or merging an entry also updates the entries related to it,
+  and those updates sync like any other edit.
 - **Not part of library sync:** your settings, which sync through your browser account whether you pick browser
   sync or your own server (on a device set to **This device only** they stay on the device); the RSS cache (each device fetches its own feeds); and the sync choice and password themselves, which
   stay on the device.
 
 When two devices edit **different** entries at the same time, both edits are kept. When they edit the **same**
-entry, the most recently edited version wins.
+entry, the most recently edited version wins (see [Conflict rules](#conflict-rules) for the details).
+
+An entry from a newer version of the extension, which this device cannot read yet, is not lost: this device keeps
+publishing it exactly as it arrived, until a device that understands it changes it.
 
 ---
 
@@ -302,7 +310,36 @@ before every write, and retries a conflicting write up to 4 times before reporti
 
 `base64(gzip(JSON))` of `{ e: entries, t: tombstones }`. Entries have the per-device RSS cache (`lastFetched`,
 `latestItem`) stripped, and ISO timestamps packed to epoch milliseconds where that round-trips exactly. Tombstones
-map an entry id to its deletion time and expire after 30 days.
+map an entry id to its deletion time (epoch ms) and expire after `TombstoneTtlDays` days (Settings, default 30,
+`resolveTombstoneTtlDays`). Entries are written sorted by id. On reading, a payload without an `e` array is
+rejected as unreadable, entries without a string `id` are dropped, and tombstones that are not finite numbers are
+dropped.
+
+### Conflict rules
+
+Every device applies the same rules to the same two copies, so all of them end up with the same winner:
+
+1. **Edit against edit.** The copy with the later `meta.updated` wins. On equal times, the copy whose synced form
+   (the entry without its RSS cache, as JSON with packed timestamps) is larger as a string wins; identical copies
+   are not a conflict.
+2. **Edit against deletion.** A tombstone wins only when its time is strictly later than the edit's `meta.updated`.
+   On equal times the edit wins and the tombstone is dropped, so a tie never loses an entry.
+3. **Entries this device cannot read** (`prepareRemote` returns `null` or throws, e.g. a newer `HERMIDATA_VERSION`)
+   take part in the same rules. When one wins, it is kept in memory next to the snapshot it came from and published
+   again unchanged; a later local edit or deletion of that entry beats it under rules 1 and 2. It is never written
+   to this device's library.
+
+The times are the devices' own clocks (`meta.updated` is stamped by the editing device, a tombstone by the deleting
+device's `Date.now()`), so a device whose clock runs ahead wins more often than it should. There is no logical clock.
+
+### Sync status
+
+`syncStatus` (`{ ok, lastSyncAt }`) only says `ok: true` when the remote holds this device's library: a push wrote
+it, or the remote was reachable and already held all of it. A push returns one of `written`, `up-to-date`,
+`conflict` (retried), `too-big`, `unreadable` (incomplete or undecodable remote) or `locked` (no key); the last three
+record `ok: false`. `unreadable` and `locked` keep the push pending, so the next pull that can read the remote
+publishes it. A pull records `ok: false` while the remote cannot be read and while the library is too big to
+publish.
 
 **Encrypted**, the published string is an envelope instead:
 
@@ -337,14 +374,18 @@ header revision, not the stored string.
 | --- | --- |
 | `syncBackend` | Written the first time the background starts (`resolveSyncConfig`): `{ kind: 'local' }` on a device with an empty library, `{ kind: 'browser' }` on one that already has entries. `{ kind: 'browser' }`, `{ kind: 'local' }` or `{ kind: 'webdav', url, username?, password?, pollMinutes? }` |
 | `syncAdoptPending` | `true` while a "use the server copy" switch waits for its first successful pull |
-| `syncTombstones` | Deletions not yet expired |
+| `syncTombstones` | Deletions not yet expired (`TombstoneTtlDays`) |
 | `syncBlocked`, `syncWarnAt` | Quota state for the "too big" / "nearly full" warnings |
 | `syncSealHeader` | The envelope header of the newest snapshot this device knows, or `null` when it was plain |
 | `syncSealPending` | `{ header, replace? }` (header `null` turns encryption off) chosen in Settings, until a write carrying it succeeds |
 
 Unlocked data keys live in IndexedDB (`hermidata-sync-keys`, store `keys`, keyed by `kid`), not in `storage.local`.
+The engine reads the key from there for every read and write and keeps no copy, so a key that Settings removes
+stops working in the background at once.
 
-The `Settings` key in `storage.sync` is never touched by library sync. On a `local` device `setSettings()` writes the
+The `Settings` key in `storage.sync` is never touched by library sync, and neither is the old standalone
+`spreadsheetUrl` key: a startup migration (`migrateStandaloneSheetUrl`) moves it into Settings first and removes it
+only once Settings holds the URL. On a `local` device `setSettings()` writes the
 `Settings` mirror to `storage.local` instead, and the theme and RSS listeners follow either area.
 
 ### Tests
@@ -359,6 +400,7 @@ npx vitest run tests/sync          # every sync suite, against in-memory fakes
 | `sync.backend.test.ts` | The contract, run against every backend |
 | `sync.webdav.test.ts` | WebDAV requests, preconditions, folders, servers without ETags, `testConnection`, polling; the engine on WebDAV |
 | `sync.switch.test.ts` | Switching backends, merge and adopt |
+| `sync.relations.test.ts` | Related titles: round trip, a new group and a deletion's cleanup arriving, a group that lost one title's links to a concurrent edit still shown whole |
 | `sync.local.test.ts` | A local-only device: no pulls, pushes or tombstones, no encryption, syncing again afterwards |
 | `sync.config.test.ts` | URL validation, config storage, the alarm hub |
 | `sync.crypto.test.ts` | Envelope, passphrase and recovery keys, rewrapping, tampering, hostile headers |

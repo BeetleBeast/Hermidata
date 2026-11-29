@@ -78,6 +78,9 @@ export type {
 
     LatestValue,
     CurrentTab,
+    SaveTargetOptions,
+    SaveNovelResponse,
+    QueuedNovelSave,
 
     ShouldReplaceOrBlockReturn,
     ShouldBlockReturn,
@@ -103,6 +106,10 @@ export type {
 
     ReleaseSchedule,
     RelatedWorkType,
+    RelatedWork,
+    Relation,
+    RelatedEntry,
+    RelatedRoles,
 
 } from "./popup";
 
@@ -129,6 +136,7 @@ export type {
     HermidataV9,
     HermidataV10,
     HermidataV11,
+    HermidataV12,
 
     AnyHermidataVersion,
     allOlderHermidata,
@@ -155,6 +163,7 @@ export type {
 
     RssDOM,
     RSSData,
+    PickResultResponse,
 
 
     FuzzyHermidataMatches,
@@ -214,9 +223,12 @@ export type {
     SyncBackendConfig,
     SyncSwitchMode,
     SyncStatus,
+    PushOutcome,
+    PullOutcome,
     EnvelopeHeader,
     PassphraseSlot,
     RecoverySlot,
     KeyStore,
-
+    SyncOwner,
+    SyncClientMessage,
 } from './sync';

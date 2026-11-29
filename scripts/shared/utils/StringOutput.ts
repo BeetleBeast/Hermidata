@@ -1,7 +1,8 @@
+/// <reference types="firefox-webext-browser" />
 import type { PickedElementData } from '../types/rss';
 import type { AnyNovelType, Hermidata, RegexConfig, TrimmedTitle } from '../types';
 import { HermidataModel } from './HermidataSelector';
-import { ext } from './BrowserCompat';
+import { browserApi, ext } from './BrowserCompat';
 
 const CHAPTER_KEYWORDS = ['episode', 'chapter', 'chap', 'ch'] as const;
 const LOCALIZED_TITLE_KEYWORDS = ['chapitre', 'capitulo', 'kapitel', 'capitolo'] as const;
@@ -255,7 +256,7 @@ function dedupeContainerTexts(texts: string[]): string[] {
     });
 }
 
-export function getMultipleTitles(data: PickedElementData, separator = '\n'): string[] | null {
+export function getMultipleTitles(data: PickedElementData): string[] | null {
 
     const deduped = dedupeContainerTexts(data.leafTexts);
     return deduped.length > 0 ? deduped : null;
@@ -335,14 +336,21 @@ export function simpleHash(str: string) {
  * @param {string} path - the url
  * @param {string} location - where to open the url: inside a newTab, newWindow or the sameTab
  * @param {number} scrollPositionY - the y position to scroll to
+ * @param {boolean} inBrowserTab - the sameTab is the browser's active tab, not this page: for a popup, which can't navigate itself
+ * 
+ * An extension page opened in the sameTab ( e.g. Library -> Overview ) is navigated by the page itself instead of `tabs.update`:
+ * browsers only animate a cross-document view transition ( `general/transitions.css` ) for navigations the page started.
  * */
-export async function openLink(path: string, location: 'newTab' | 'newWindow' | 'sameTab', scrollPositionY: number = 0): Promise<void> {
+export async function openLink(path: string, location: 'newTab' | 'newWindow' | 'sameTab', scrollPositionY: number = 0, inBrowserTab: boolean = false): Promise<void> {
     const isFirefox = navigator.userAgent.toLowerCase().includes('firefox');
     const isExternal = /^[a-z][a-z0-9+.-]*:\/\//i.test(path); // has a scheme, e.g. https://, http://
 
     const url = isExternal ? path : ext.runtime.getURL(`dist/pages/${path}`);
 
     if (isFirefox && location === 'newTab') return openInSameContainer(url, scrollPositionY);
+
+    // an external page ( or a scroll position to restore ) is the browser's active tab to handle, this page can't navigate it
+    if (location === 'sameTab' && !isExternal && scrollPositionY === 0 && !inBrowserTab) return window.location.assign(url);
 
     const tab = await createTabForLocation(url, location);
     if (tab) openInSpecificYPosition(tab, scrollPositionY);
@@ -397,13 +405,15 @@ function openInSpecificYPosition(tab: browser.tabs.Tab | undefined, scrollPositi
 }
 /** Get the current tab's `cookieStoreId` and pass it straight to `tabs.create`:*/
 async function openInSameContainer(url: string, scrollPositionY: number): Promise<void> {
-    if (!browser) return; // shouldn't happen since caller already checked isFirefox, but keeps TS happy
+    // Containers (cookieStoreId) only exist in Firefox's own tab types
+    const firefoxTabs = browserApi?.tabs as unknown as typeof browser.tabs | undefined;
+    if (!firefoxTabs) return; // shouldn't happen since caller already checked isFirefox
 
-    const [currentTab] = await browser.tabs.query({ active: true, currentWindow: true });
+    const [currentTab] = await firefoxTabs.query({ active: true, currentWindow: true });
     
     const cookieStoreId = currentTab.cookieStoreId; // inherits the container
 
-    const tab = await browser.tabs.create({ url, cookieStoreId });
+    const tab = await firefoxTabs.create({ url, cookieStoreId });
     openInSpecificYPosition(tab, scrollPositionY);
 }
 

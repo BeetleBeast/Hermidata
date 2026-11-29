@@ -1,8 +1,7 @@
 
 
-# ignore git ingore, launch and  hintrc files
+# ignore launch and hintrc files
 .hintrc
-.gitignore
 .vscode*
 node_modules
 
@@ -16,11 +15,18 @@ Secret*
 Zip-Files*
 # ignore all files inside Hidden
 Hidden*
-# ignore all output files
-!.gitKeep
+# ignore all output files, but keep the folder
 output/*
+!output/.gitKeep
 # ignore all data test's
 tests/data/*
 tests/test-data/*
 # local WebDAV test server data (npm run sync:server)
 .dav-server/
+# graphify: ignore machine-local and regenerable output. graph.json,
+# GRAPH_REPORT.md and manifest.json stay trackable so the graph can be shared.
+# To keep the whole folder out of git instead, replace these lines with: graphify-out/
+graphify-out/cache/
+graphify-out/cost.json
+graphify-out/graph.html
+graphify-out/.graphify_*

@@ -5,7 +5,7 @@ import { dbAccess } from "../../shared/db/Storage";
 import type { CurrentTab, KeyboardShortcutSettings, Settings } from "../../shared/types";
 import { ext } from "../../shared/utils/BrowserCompat";
 import { HermidataModel } from "../../shared/utils/HermidataSelector";
-import { getChapterFromTitle } from "../../shared/utils/StringOutput";
+import { getCurrentTabInfo } from "./currentTab";
 import { PastHermidata } from "./Past";
 import { matchesKeyboardShortcut, matchesShortcutKey } from "../../shared/utils/KeyboardShortcuts";
 
@@ -218,25 +218,9 @@ export class ModeSwitcher {
         }
     }
 
-    static async getCurrentTabInfo(): Promise<CurrentTab> {
-        // Get active tab info
-        return new Promise<CurrentTab>((resolve, reject) => {
-            ext.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-                const tab = tabs[0];
-                if (!tab.title || !tab.url) reject(new Error(ext.runtime.lastError?.message)); 
-                const currentTab: CurrentTab = {
-                    currentChapter: getChapterFromTitle(tab.title, tab.url!) || 0,
-                    pageTitle: tab.title || "Untitled Page",
-                    url: tab.url || "NO URL FOUND"
-                };
-                resolve(currentTab);
-            });
-        });
-    }
-
     private async createHermidataFromDOM(): Promise<HermidataModel | null> {
         const [ CurrentTabInfo, settings ]: [CurrentTab, Settings] = await Promise.all([
-            ModeSwitcher.getCurrentTabInfo(),
+            getCurrentTabInfo(),
             db.getSettings(),
         ]);
     

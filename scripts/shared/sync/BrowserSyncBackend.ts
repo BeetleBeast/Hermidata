@@ -4,6 +4,10 @@ import type { RemoteBlob, SyncBackend, WriteResult } from "../types";
 // ---------------------------------------------------------------- constants
 
 const SETTINGS_KEY = 'Settings';
+/** Where the Google Sheet URL lived before Settings had it. Storage.ts moves it into Settings, then removes it. */
+export const LEGACY_SHEET_URL_KEY = 'spreadsheetUrl';
+/** storage.sync keys that are not the previous sync design's, so never removed as such. */
+const KEPT_KEYS = new Set([SETTINGS_KEY, LEGACY_SHEET_URL_KEY]);
 const LIB_PREFIX = 'lib:';
 const META_KEY = 'lib:meta';
 
@@ -127,9 +131,9 @@ export class BrowserSyncBackend implements SyncBackend {
         await this.removeStaleChunks(existing, chunkCount);
     }
 
-    /** Old per-novel keys from the previous sync design. Never touches Settings. */
+    /** Old per-novel keys from the previous sync design. Never touches Settings or the sheet URL that still has to move into it. */
     private async removeLegacyKeys(existing: Items): Promise<void> {
-        const legacy = Object.keys(existing).filter(k => k !== SETTINGS_KEY && !k.startsWith(LIB_PREFIX));
+        const legacy = Object.keys(existing).filter(k => !KEPT_KEYS.has(k) && !k.startsWith(LIB_PREFIX));
         if (legacy.length) await this.api.storage.sync.remove(legacy);
     }
 

@@ -1,5 +1,4 @@
-import type { AllHermidata, OnlyPlainHermidata, RawFeed } from "./popup";
-import type { Settings } from "./settings";
+import type { AllHermidata } from "./popup";
 
 export type NormalSortsType = 'Alphabet' | 'Novel-Type' | 'Recently-Added' | 'Latest-Updates';
 export type ExceptionSortsType = '';
@@ -14,7 +13,8 @@ export type MenuOption = {
 }
 export type subMenu = {
     label: string;
-    options: MenuOption[];
+    /** Entries of the submenu, which can hold submenus of its own */
+    options: MenuOptions[];
 }
 
 export type MenuOptions = MenuOption | separator | subMenu;
@@ -123,6 +123,11 @@ export interface PickingCancelledMessage {
 export interface StartPickingMessage { action: "startPicking"; }
 
 export interface CancelPickingMessage { action: "cancelPicking"; }
+
+/** The background's answer to a pick result: "expired" when it no longer waited for one ( e.g. the worker was stopped ) */
+export interface PickResultResponse {
+    status: "ok" | "expired";
+}
 
 export type RuntimeMessage = ElementPickedMessage | PickingCancelledMessage | StartPickingMessage | CancelPickingMessage;
 export interface HermidataMigrationConfiguration {

@@ -19,6 +19,8 @@ export class filter extends Sort {
     private readonly genresDialog: HTMLElement | null = getElement('#Genres-dialog');
 
     private readonly NovelStatusDialog: HTMLElement | null = getElement('#NovelStatus-dialog');
+
+    private readonly ReadingStatusDialog: HTMLElement | null = getElement('#ReadingStatus-dialog');
     
     private readonly SiteDialog: HTMLElement | null = getElement('#Site-dialog');
 
@@ -44,9 +46,8 @@ export class filter extends Sort {
         this.setFilterContent();
 
     }
-    protected reload(): void {
-        throw new Error("Method not implemented.");
-    }
+    /** Never called: the controller's reload re-applies the filters through `FilterLogic.reload()` */
+    protected reload(): void {}
 
     // set filter content
     private setFilterContent() {
@@ -69,6 +70,9 @@ export class filter extends Sort {
 
         // Novel Status
         this.setNovelStatusFilter();
+
+        // Reading Status ( the reader's, per marker )
+        this.setReadingStatusFilter();
 
         // Site
         this.setSiteFilter();
@@ -287,6 +291,14 @@ export class filter extends Sort {
 
         container.append(novelStatusCheckbox);
     }
+    private setReadingStatusFilter() {
+        const container = this.ReadingStatusDialog;
+        if (!container) return;
+
+        container.innerHTML = '';
+
+        container.append(this.buildReadingStatusCheckbox());
+    }
     private setSiteFilter() {
         const container = this.SiteDialog;
         if (!container) return;
@@ -448,28 +460,35 @@ export class filter extends Sort {
         }
         return container;
     }
+    /** The novel's own status ( Ongoing, Completed ... ), not the reader's */
     private buildNovelStatusCheckbox(): HTMLDivElement {
+        return this.buildStatusCheckbox(this.settings.ContentTypesAndStatuses.NOVEL_STATUS_OPTIONS, 'Novel Status', 'novel-status');
+    }
+    /** The reader's status of the marker in use ( Viewing, Finished ... ) */
+    private buildReadingStatusCheckbox(): HTMLDivElement {
+        return this.buildStatusCheckbox(this.settings.ContentTypesAndStatuses.STATUS_OPTIONS, 'Reading Status', 'reading-status');
+    }
+    /** @param filterType the section FilterLogic matches on ( its SECTION_FIELDS key ) */
+    private buildStatusCheckbox(statuses: readonly string[], filterType: 'Novel Status' | 'Reading Status', prefix: string): HTMLDivElement {
         const container = document.createElement('div');
-        container.classList.add('novel-status-checkbox', 'filter-checkbox-container');
+        container.classList.add(`${prefix}-checkbox`, 'filter-checkbox-container');
 
-        const novelStatuses = this.settings.ContentTypesAndStatuses.STATUS_OPTIONS;
-
-        for (const name of novelStatuses) {
+        for (const name of statuses) {
             // create a generic list item for each dataset entry
-            const listItem = this.buildGenericListItem({id: `generic-list-checkbox-${name}`, classes: ['novel-status-item-list']});
+            const listItem = this.buildGenericListItem({id: `generic-list-checkbox-${prefix}-${name}`, classes: [`${prefix}-item-list`]});
 
             // build checkbox
             const checkbox = document.createElement('div');
-            checkbox.id = `novel-status-checkbox-${name}`;
-            checkbox.classList.add('novel-status-checkbox-item', 'filter-item-checkbox', 'custom-checkbox');
+            checkbox.id = `${prefix}-checkbox-${name}`;
+            checkbox.classList.add(`${prefix}-checkbox-item`, 'filter-item-checkbox', 'custom-checkbox');
             checkbox.dataset.value = `${name}`;
             checkbox.dataset.state = '0';
-            checkbox.dataset.filterType = 'Novel Status';
+            checkbox.dataset.filterType = filterType;
 
             // build label
             const label = document.createElement('div');
-            label.id = `novel-status-label-${name}`;
-            label.classList.add('novel-status-label-item', 'filter-item-label', 'custom-checkbox');
+            label.id = `${prefix}-label-${name}`;
+            label.classList.add(`${prefix}-label-item`, 'filter-item-label', 'custom-checkbox');
             label.textContent = `${name}`;
 
             listItem.append(checkbox, label);
@@ -481,8 +500,7 @@ export class filter extends Sort {
         const container = document.createElement('div');
         container.classList.add('site-checkbox', 'filter-checkbox-container');
 
-        const siteNames = Array.from(new Set(Object.values(this.AllHermidata).flatMap(novel => novel.meta.altSources || novel.source)))
-            .filter(name => name !== null && name !== undefined && name.trim() !== '');
+        const siteNames = Array.from(new Set(Object.values(this.AllHermidata).flatMap(novel => this.getSiteNames(novel))));
         
         for (const name of siteNames) {
             // create a generic list item for each dataset entry
@@ -538,24 +556,14 @@ export class filter extends Sort {
     }
     private generateDateFilterSection() {
         const allEntries = Object.values(this.AllHermidata || {});
-        const yearBuckets = allEntries.map(entry => {
-            const dateStr = entry.meta?.originalRelease || entry.meta?.added || entry.meta?.updated;
-            return this.getYearBucket(dateStr);
-        });
+        const yearBuckets = allEntries.map(entry => this.getReleaseBucket(entry));
 
-        const uniqueBuckets = Array.from(new Set(yearBuckets)).filter(Boolean);
-        this.amountOfYearBuckets = uniqueBuckets.length
-
-        const thisYear = new Date().getFullYear()
-        const everySingleYear = thisYear - 2020
-        const sortOrderOldType = ["2020s", "2010s", "2000s", "1990s", "1980s", "Unknown"];
-        const sortOrderEveryYearType = []
-        for (let index = 0; index < everySingleYear; index++) {
-            sortOrderEveryYearType.push(String(thisYear - index))
-        }
-        const sortOrder = sortOrderEveryYearType.concat(sortOrderOldType)
-        uniqueBuckets.sort((a, b) => sortOrder.indexOf(a) - sortOrder.indexOf(b));
-        return uniqueBuckets;
+        // newest first, years ( "2015" ) and decades ( "1990s" ) alike, "Unknown" last. A fixed list of known
+        // buckets put every year before 2021 and every decade before the 1980s first, in no order
+        const start = (bucket: string) => Number.parseInt(bucket, 10);
+        return Array.from(new Set(yearBuckets))
+            .filter(Boolean)
+            .sort((a, b) => (Number.isNaN(start(a)) ? 1 : 0) - (Number.isNaN(start(b)) ? 1 : 0) || start(b) - start(a));
     }
     private buildSortCheckbox(): HTMLDivElement {
         const container = document.createElement('div');

@@ -21,14 +21,28 @@ export type Query = {
 }
 export type FilterName = {
     novelType: string;
-    readStatus: string;
-    source: string;
+    /** the main source and every alt source */
+    sources: string[];
     novelStatus: string;
+    /** the reading status of the marker in use */
+    readStatus: string;
     tags: string[];
     dateFilter: string;
     starRating: number;
     contentRating: string;
 }
+/** The item field each filter section ( a checkbox's data-filter-type ) matches against */
+const SECTION_FIELDS: Record<string, keyof FilterName> = {
+    'Novel Type': 'novelType',
+    'Novel Status': 'novelStatus',
+    'Reading Status': 'readStatus',
+    'Site': 'sources',
+    'Release Date': 'dateFilter',
+    'Content Rating': 'contentRating',
+    'genres-themes': 'tags',
+    'Demographic': 'tags',
+    'starRating': 'starRating',
+};
 
 export class FilterLogic extends Sort {
 
@@ -77,13 +91,7 @@ export class FilterLogic extends Sort {
 
         this.filters = await getLastLibraryFilters() ?? this.filters;
 
-        await this.generalFilterOptionLogic(this.libraryEntriesContainer);
-
-        // on tag search inclusion mode change, update filters
-        this.tagSearchToggle();
-
-        // star rating filter
-        await this.setStarRatingFilter();
+        await this.wireFilterOptions(this.libraryEntriesContainer);
 
         // text query inputs
         this.addTextQueryInputs(this.searchInput, this.autocompleteContainer);
@@ -97,6 +105,17 @@ export class FilterLogic extends Sort {
         this.filterReset?.addEventListener('click', async () => await this.resetFilters());
 
         this.countVisibleEntries();
+    }
+    /** Wires the options setFilter built ( checkboxes, tag search, star rating ); again each time they are rebuilt */
+    private async wireFilterOptions(filterContainer: HTMLDivElement): Promise<void> {
+        await this.generalFilterOptionLogic(filterContainer);
+
+        // on tag search inclusion mode change, update filters
+        this.tagSearchToggle();
+        this.tagsSearchInput?.addEventListener('input', (e) => this.handleTagsSearchInput(e));
+
+        // star rating filter
+        await this.setStarRatingFilter();
     }
     private toggleFilters() {
         if (!this.filterToggle || !this.libraryEntriesContainer) return;
@@ -116,14 +135,17 @@ export class FilterLogic extends Sort {
         searchInput?.addEventListener('input', (e) => this.handleSearchInput(e, autocompleteContainer));
         searchInput?.addEventListener('keydown', (e) => this.setupSearchBar(e, autocompleteContainer, '.autocomplete-item'));
         markAsCombobox(searchInput, autocompleteContainer);
-        // tags search bar
-        this.tagsSearchInput?.addEventListener('input', (e) => this.handleTagsSearchInput(e));
         // Author search bar
         this.AuthorSearchInput?.addEventListener('input', (e) => this.handleAuthorSearchInput(e));
         this.AuthorSearchInput?.addEventListener('keydown', (e) => this.setupSearchBar(e, autocompleteContainer, '#Author-filter-suggestions'));
         markAsCombobox(this.AuthorSearchInput, document.querySelector<HTMLElement>('#Author-filter-suggestions'));
         // ChapterCompletionFilter
         this.ChapterCompletionFilter?.addEventListener('input', (e) => this.applyChapterCompletionFilter(e));
+        // Hide autocomplete when clicking elsewhere ( once: adding it from the keydown handler stacked one per key press )
+        document.addEventListener('click', (e) => {
+            const target = e.target as Node;
+            if (target !== searchInput && !autocompleteContainer.contains(target)) autocompleteContainer.innerHTML = '';
+        });
     }
     private updateSuggestions() {
         this.autocompleteContainer?.addEventListener('mouseover', (e) => {
@@ -149,8 +171,8 @@ export class FilterLogic extends Sort {
             let visible = passesFilters;
 
             if (visible && activeQueries.length > 0) {
-                const hermidata = new HermidataModel(this.AllHermidata[this.GetHashItem(item)]);
-                visible = activeQueries.every(q => this.getQueryItem(hermidata, q.value, q.type));
+                const data = this.AllHermidata[this.GetHashItem(item)];
+                visible = !!data && activeQueries.every(q => this.getQueryItem(new HermidataModel(data), q.value, q.type));
             }
             item.style.display = visible ? '' : 'none';
         }
@@ -168,8 +190,9 @@ export class FilterLogic extends Sort {
         }
         return Object.values(query).some(val => val);
     }
-    /** Entries were rebuilt: apply the saved filters, sort and search to them again */
+    /** Entries and filter options were rebuilt: wire the new options, then apply the saved filters, sort and search again */
     public async reload(): Promise<void> {
+        if (this.libraryEntriesContainer) await this.wireFilterOptions(this.libraryEntriesContainer);
         // entries are rebuilt visible, so the searchable flag has to be recomputed from the filters
         this.applyFiltersSortAndSearchToEntries(this.filters);
     }
@@ -268,7 +291,6 @@ export class FilterLogic extends Sort {
         const checkboxesWithLabels = parent_section.querySelectorAll<HTMLDivElement>(".filter-item-list");
     
         for (const cbWithLabel of checkboxesWithLabels) {
-            cbWithLabel.removeEventListener("click", () => this.eventOnClick(cbWithLabel, filters));
             cbWithLabel.addEventListener("click", () => this.eventOnClick(cbWithLabel, filters));
             const checkbox = cbWithLabel.querySelector<HTMLDivElement>('.custom-checkbox');
             if (checkbox) makeTriStateOption(cbWithLabel, checkbox, checkbox.dataset.value ?? cbWithLabel.textContent?.trim() ?? '');
@@ -439,24 +461,17 @@ export class FilterLogic extends Sort {
     private applyIndividualFilterToEntries(entry: HTMLDivElement, filters: Filters): void {
         const hashItem = this.GetHashItem(entry);
         const entryData = this.AllHermidata[hashItem];
-        const Type = entryData.novelType;
-        const ReadStatus = entryData.chapter.bookmarks[entryData.chapter.bookmarkInUse].readStatus;
-        const NovelStatus = entryData.meta?.novelStatus
-        const Source = entryData.source;
-        const Tag = entryData.meta.tags || [];
-        const starRating = entryData.meta.starRating || 5;
-        const contentRating = entryData.meta.contentRating;
-        const DateFilter = this.getYearBucket(entryData.meta.added);
+        if (!entryData) return; // its data is gone ( e.g. merged away ): the next rebuild drops the entry
 
         const inputs: FilterName = {
-            novelType: Type,
-            readStatus: ReadStatus,
-            source: Source,
-            novelStatus: NovelStatus,
-            tags: Tag,
-            dateFilter: DateFilter,
-            starRating: starRating,
-            contentRating: contentRating
+            novelType: entryData.novelType,
+            sources: this.getSiteNames(entryData),
+            novelStatus: entryData.meta?.novelStatus,
+            readStatus: new HermidataModel(entryData).GetReadStatus(),
+            tags: entryData.meta.tags || [],
+            dateFilter: this.getReleaseBucket(entryData),
+            starRating: entryData.meta.starRating || 5,
+            contentRating: entryData.meta.contentRating
         }
 
         let visible = true;
@@ -475,64 +490,22 @@ export class FilterLogic extends Sort {
 
     private matchingFilter(filters: Filters, inputs: FilterName, filterType: 'include' | 'exclude'): boolean {
         const isInclude = filterType === 'include';
-        const loopEntries = isInclude ? filters.include : filters.exclude;
+        const sections = isInclude ? filters.include : filters.exclude;
 
-        let visible = true;
-
-        for (const [key, values] of Object.entries(loopEntries)) {
-            if (values.length === 0) continue;
-
-            const val = this.setState(values, inputs) ?? 'none'; // error here
-            
-            if (typeof val === 'number') {
-                
-                const match = values.some(v => Number(v) === val);
-                if ((!match && isInclude) || (match && !isInclude)) {
-                    visible = false;
-                    break;
-                }
-                continue;
-            }
-            if (key === 'genres-themes' || key === 'Demographic') {
-                const hasMatchAny = values.some(v => val.includes(v));
-                const hasMatchAll = values.every(v => val.includes(v));
-                const match = this.tagsSearchModeIsSetToAll ? hasMatchAll : hasMatchAny;
-
-                if ((!match && isInclude) || (match && !isInclude)) { 
-                    visible = false; 
-                    break;
-                }
-                continue;
-            }
-
-            const match = Array.isArray(val)
-                ? val.some(v => values.includes(v))
-                : values.includes(val);
-
-            if ((!match && isInclude) ||( match && !isInclude)) {
-                visible = false;
-                break;
-            }
-        }
-        return visible
+        // include: every section must match; exclude: no section may match. A section nothing maps to filters nothing
+        return Object.entries(sections).every(([section, values]) => {
+            const field = SECTION_FIELDS[section];
+            if (values.length === 0 || !field) return true;
+            return this.sectionMatches(field, values, inputs) === isInclude;
+        });
     }
-    private setState(values: string[], input: FilterName ): string | string[] | number | void {
-        for (const value of values) { // value is the filter value
-            for (const [key, type] of Object.entries(input)) {
-                if (value === type) {
-                    // if only one value, return it
-                    return type
-                } else if (Array.isArray(type) && type.includes(value)) {
-                    // if more than one value, return the whole array
-                    return type
-                    // TEMP: temporary measure
-                } else if (key === 'starRating') {
-                    const trimmedValue = value.replace('star', '').replace('s', '').trim();
-                    // if a number, return the number
-                    if (type === Number(trimmedValue)) return type
-                }
-            }
-        }
+    /** A filter value only counts against its own section's field: a tag named like a site is not that site */
+    private sectionMatches(field: keyof FilterName, values: string[], inputs: FilterName): boolean {
+        const value = inputs[field];
+        if (typeof value === 'number') return values.some(v => Number(v) === value);
+        if (!Array.isArray(value)) return values.includes(value);
+        if (field === 'tags' && this.tagsSearchModeIsSetToAll) return values.every(v => value.includes(v));
+        return values.some(v => value.includes(v));
     }
 
     private handleSearchInput(e: KeyboardEvent | Event, suggestionBox: HTMLDivElement) {
@@ -602,10 +575,8 @@ export class FilterLogic extends Sort {
 
             // Second check: Item passed filters, now check if it matches search
 
-            const hashItem = this.GetHashItem(item);
-            const hermidata = new HermidataModel(this.AllHermidata[hashItem]);
-
-            const matchFilter = this.getQueryItem(hermidata, query.toLowerCase(), queryType);
+            const data = this.AllHermidata[this.GetHashItem(item)];
+            const matchFilter = !!data && this.getQueryItem(new HermidataModel(data), query.toLowerCase(), queryType);
 
             // Show only if it passes BOTH filters AND search
             item.style.display = matchFilter ? '' : 'none';
@@ -617,18 +588,14 @@ export class FilterLogic extends Sort {
             const hashItem = this.GetHashItem(item);
             const hermidata = this.AllHermidata[hashItem];
             return hermidata;
-        });
+        }).filter(Boolean);
 
         return visibleItems;
     }
     /** - get all items that match the query */
     private getQueryItem(item: HermidataModel, query: string, queryType: 'title' | 'chapter' | 'author' = 'title'): boolean {
         if (queryType === 'title') return [item.title, ...(item.meta?.altTitles || [])].some(t => t.toLowerCase().includes(query));
-        if (queryType === 'chapter') {
-            const percentageCompleted = item.GetLatestRssFeed()?.latestItem?.chapter ?? item.chapter.latest / item.GetChapter();
-            
-            return percentageCompleted >= Number(query);
-        }
+        if (queryType === 'chapter') return this.getCompletionPercent(item) >= Number(query);
         if (queryType === 'author') {
             const author = item.meta.author;
             if (!author) return false;
@@ -637,6 +604,12 @@ export class FilterLogic extends Sort {
             }
         return false
         
+    }
+    /** Chapters read out of the newest known chapter ( the feed's or the stored latest ), 0-100 */
+    private getCompletionPercent(item: HermidataModel): number {
+        const read = item.GetChapter();
+        const latest = Math.max(item.GetLatestRssFeed()?.latestItem?.chapter ?? 0, item.chapter.latest ?? 0, read);
+        return latest > 0 ? read / latest * 100 : 0;
     }
     private applySearchSelection(input: HTMLInputElement, suggestionBox: HTMLDivElement, value: string) {
         input.value = value;
@@ -679,14 +652,6 @@ export class FilterLogic extends Sort {
                 this.applySearchSelection(searchInput, suggestionBox, chosen);
             }
         }
-
-        // Hide autocomplete when clicking elsewhere
-        document.addEventListener('click', (e) => {
-            const target = e.target as HTMLInputElement;
-            if (target !== searchInput && !suggestionBox.contains(target)) {
-                suggestionBox.innerHTML = '';
-            }
-        });
     }
     private updateHighlightedSuggestion(items: NodeListOf<HTMLDivElement>, selectedIndex: number) {
         items.forEach((el, i) => {

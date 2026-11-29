@@ -2,7 +2,7 @@ import { getGoogleSheetURL, getSettings } from "../shared/db/Storage";
 import { appendRange, classifySheetCheck, dataRange, extractSpreadsheetId, resolveSheetName, rowRange } from "../shared/sheets/sheetConfig";
 import type { InputArraySheetType, SheetCheck } from "../shared/types/index";
 import type { HermidataModel } from "../shared/utils/HermidataSelector";
-import { getToken } from "./auth";
+import { clearToken, getToken } from "./auth";
 import { shouldReplaceOrBlock } from "./bookmarks";
 
 
@@ -19,6 +19,9 @@ interface SheetTarget {
     spreadsheetId: string;
     sheetName: string;
 }
+
+/** Google rejected the token ( 401 ): it is revoked or expired early */
+class SheetsAuthError extends Error {}
 
 async function apiFetch(url: string, token: string, options: RequestInit = {}): Promise<any> {
     let res: Response;
@@ -39,7 +42,7 @@ async function apiFetch(url: string, token: string, options: RequestInit = {}): 
     if (!res.ok) {
         const errorBody = await res.json().catch(() => null);
         if (res.status === 401) {
-            throw new Error("Token expired or invalid — re-authentication required.");
+            throw new SheetsAuthError("Token expired or invalid — re-authentication required.");
         }
         throw new Error(`Sheets API error (${res.status}): ${errorBody?.error?.message ?? res.statusText}`);
     }
@@ -55,7 +58,22 @@ async function resolveTarget(): Promise<SheetTarget> {
     return { spreadsheetId, sheetName: resolveSheetName(settings?.AccountAndConnections.sheetName) };
 }
 
-export async function writeToSheet(token: string, hermidata: HermidataModel) {
+/** Runs a Sheets call with the stored token; a token Google rejects is dropped and the call retried once after a new sign-in */
+async function withFreshToken<T>(call: (token: string) => Promise<T>): Promise<T> {
+    try {
+        return await call(await getToken());
+    } catch (err) {
+        if (!(err instanceof SheetsAuthError)) throw err;
+        await clearToken();
+        return call(await getToken());
+    }
+}
+
+export function writeToSheet(hermidata: HermidataModel): Promise<void> {
+    return withFreshToken(token => writeRow(token, hermidata));
+}
+
+async function writeRow(token: string, hermidata: HermidataModel): Promise<void> {
     const dataArray = hermidata.toInputArraySheetRow();
     const target = await resolveTarget();
     const rows = await readSheet(token, target);
@@ -118,6 +136,10 @@ async function updateRow(token: string, { spreadsheetId, sheetName }: SheetTarge
 /** Message handler for the settings page: signs in if needed, then checks the spreadsheet and tab. */
 export async function handleVerifySheet(url: string, sheetName: string, respond: (check: SheetCheck) => void): Promise<void> {
     try {
+        const check = await verifySheet(await getToken(), url, sheetName);
+        // 'auth' is Google rejecting the token: drop it and check once more after a new sign-in
+        if (check.ok || check.problem !== 'auth') return respond(check);
+        await clearToken();
         respond(await verifySheet(await getToken(), url, sheetName));
     } catch (err) {
         respond({ ok: false, problem: 'auth', message: `Google sign-in did not finish: ${err instanceof Error ? err.message : String(err)}` });

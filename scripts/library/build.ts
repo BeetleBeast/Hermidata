@@ -2,6 +2,12 @@ import { PastHermidata } from "../popup/core/Past";
 import { dbAccess } from "../shared/db/Storage";
 import type { Hermidata, Settings } from "../shared/types";
 
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+const WEEK_MS = 7 * DAY_MS;
+const YEAR_MS = 365.25 * DAY_MS;
+const MONTH_MS = YEAR_MS / 12;
+
 export abstract class LibraryBuilder {
 
     protected AllHermidata: Record<string, Hermidata>;
@@ -83,38 +89,19 @@ export abstract class LibraryBuilder {
         if(!withTime) return date;
         else return `${date}T00:00:00`;
     }
+    /** Calendar-length units ( a month is a twelfth of a year ); "d" is only ever days, older than a year counts in years */
     protected getTimeAgo(date: string): string {
-        
-        const unixTime = new Date(date).getTime();
-        const today = new Date().getTime();
+        const elapsed = Date.now() - new Date(date).getTime();
 
-        const hours = Math.floor((today - unixTime) / 1000 / 60 / 60);
-        const isHoursAgo = hours < 24;
-        const days = Math.floor((today - unixTime) / 1000 / 60 / 60 / 24);
-        const isDaysAgo = days < 7;
-        const weeks = Math.floor((today - unixTime) / 1000 / 60 / 60 / 24 / 7);
-        const isWeeksAgo = weeks < 4;
-        const months = Math.floor((today - unixTime) / 1000 / 60 / 60 / 24 / 7 / 4);
-        const isMonthsAgo = months < 12;
-        const years = Math.floor((today - unixTime) / 1000 / 60 / 60 / 24 / 7 / 4 / 12);
-        const isYearsAgo = years < 5;
-        const decades = Math.floor((today - unixTime) / 1000 / 60 / 60 / 24 / 7 / 4 / 12 / 5);
-        const isDecadesAgo = decades < 10;
-        const centuries = Math.floor((today - unixTime) / 1000 / 60 / 60 / 24 / 7 / 4 / 12 / 5 / 10);
-        const isCenturiesAgo = centuries < 100;
-
-        let time: string;
-
-        if (isHoursAgo) time = `${hours}h ago`;
-        else if (isDaysAgo) time = `${days}d ago`;
-        else if (isWeeksAgo) time = `${weeks}w ago`;
-        else if (isMonthsAgo) time = `${months} month${months > 1 ? 's' : ''} ago`;
-        else if (isYearsAgo) time = `${years}y ago`;
-        else if (isDecadesAgo) time = `${decades}d ago`;
-        else if (isCenturiesAgo) time = `${centuries}c ago`;
-        else time = this.isoToLocal(new Date(unixTime).toISOString());
-
-        return time;
+        if (elapsed < DAY_MS) return `${Math.floor(elapsed / HOUR_MS)}h ago`;
+        if (elapsed < WEEK_MS) return `${Math.floor(elapsed / DAY_MS)}d ago`;
+        if (elapsed < MONTH_MS) return `${Math.floor(elapsed / WEEK_MS)}w ago`;
+        if (elapsed < YEAR_MS) {
+            const months = Math.floor(elapsed / MONTH_MS);
+            return `${months} month${months > 1 ? 's' : ''} ago`;
+        }
+        const years = Math.floor(elapsed / YEAR_MS);
+        return years < 100 ? `${years}y ago` : this.isoToLocal(new Date(date).toISOString());
     }
     protected calculateImageRatio(imgElement: HTMLImageElement) {
         const ratio = imgElement.naturalWidth / imgElement.naturalHeight;

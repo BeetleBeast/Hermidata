@@ -24,7 +24,7 @@
 <body>
     <div id="header" class="HDSwitcher" role="group" aria-label="View mode">
         <button id="HDClassicBtn" type="button" class="Btn active" aria-pressed="true">Classic</button>
-        <button id="HDRssBtn" type="button" class="Btn" aria-pressed="false">RSS</button>
+        <button id="HDRssBtn" type="button" class="Btn" aria-pressed="false">RSS<span id="subscribableHint" class="subscribableHint" hidden aria-hidden="true"></span></button>
     </div>
 <section id="body" class="HDClassic">
     <section class="main">
@@ -130,11 +130,13 @@
     </footer>
 </section>
 <section class="promptSection">
-    <label for="genericInput" class="genericLabel"></label>
-    <input id="genericInput" class="genericInput" title="title" type="text" />
-    <div class="genericPromptBtns">
-        <button type="button" class="genericButton1 Btn" >Save</button>
-        <button type="button" class="genericButton2 Btn" >Cancel</button>
+    <div class="genericPromptParent">
+        <label for="genericInput" class="genericLabel"></label>
+        <input id="genericInput" class="genericInput" title="title" type="text" />
+        <div class="genericPromptBtns">
+            <button type="button" class="genericButton1 Btn" >Save</button>
+            <button type="button" class="genericButton2 Btn" >Cancel</button>
+        </div>
     </div>
 </section>
 <section id="bookmark-add-marker" class="AddNewBookmark markerPopover" popover="manual">

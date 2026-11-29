@@ -1,4 +1,5 @@
 import { logConsoleError } from "../shared/utils/ErrorMessage";
+import { sendToBackground } from "./messaging";
 type RawScrappedFeed = {
     title: string;
     url: string;
@@ -17,19 +18,10 @@ type RawScrapedItem  = {
     guid: string;
 };
 
-/// <reference types="firefox-webext-browser" />
-declare const browser: typeof chrome | typeof globalThis.browser
-
-
-export const ext: typeof chrome = (browser as typeof chrome) ?? chrome;
-
-
 export class FeedDetection {
 
     public async addFeedToGlobalMain(): Promise<void> {
         try {
-            console.log('[Hermidata] content.ts loaded on', location.href);
-    
             // 1. Head detection (cheapest — no network)
             let partials: Partial<RawScrappedFeed>[] = await this.getRssFeedsInHead();
     
@@ -39,12 +31,7 @@ export class FeedDetection {
             // 3. Default path probing (network, only if nothing found yet)
             partials = await this.getRssFeedsFromDefaultPaths(partials);
     
-            if (!partials.length) {
-                console.log('[Hermidata] No RSS feeds detected on this page');
-                return;
-            }
-    
-            console.log(`[Hermidata] Detected ${partials.length} possible RSS feed(s):`, partials.map(f => f.url));
+            if (!partials.length) return;
     
             // 4. Normalize metadata (no network)
             const normalized = partials
@@ -53,7 +40,7 @@ export class FeedDetection {
     
             // 5. Send to background for fetching + parsing
             //    (background script handles CSP issues)
-            ext.runtime.sendMessage({
+            await sendToBackground({
                 type: 'BUILD_AND_SAVE_FEEDS',
                 data: normalized
             });
@@ -71,12 +58,10 @@ export class FeedDetection {
                 'link[rel="alternate"][type="application/rss+xml"], link[rel="alternate"][type="application/atom+xml"]'
             )
         ];
-        return rssLinks
-            .map(link => ({
-                title: link.getAttribute('title') || document.title,
-                url: new URL(link.getAttribute('href') || '', location.origin).href
-            }))
-            .filter(f => !this.isSelfLink(f.url));
+        return rssLinks.flatMap(link => {
+            const url = resolveHref(link.getAttribute('href'));
+            return url && !this.isSelfLink(url) ? [{ title: link.getAttribute('title') || document.title, url }] : [];
+        });
     }
 
     /** A "feed" link pointing at the current page is an HTML page, not a feed. */
@@ -101,8 +86,8 @@ export class FeedDetection {
     
             if (!isRssLike) continue;
     
-            const fullUrl = new URL(href, location.origin).href;
-            if (this.isSelfLink(fullUrl)) continue;
+            const fullUrl = resolveHref(href);
+            if (!fullUrl || this.isSelfLink(fullUrl)) continue;
             if (!existing.has(fullUrl)) {
                 existing.add(fullUrl);
                 feeds.push({
@@ -130,10 +115,10 @@ export class FeedDetection {
             if (existing.has(testUrl)) continue;
     
             try {
-                const response = await fetch(testUrl, { method: 'HEAD' });
+                // no cookies: a probe of a guessed address should not carry the user's session
+                const response = await fetch(testUrl, { method: 'HEAD', credentials: 'omit' });
                 const contentType = response.headers.get('Content-Type') || '';
                 if (response.ok && contentType.includes('xml') && !contentType.includes('html')) {
-                    console.log('[Hermidata] Found RSS feed at default path:', testUrl);
                     feeds.push({ title: document.title, url: testUrl });
                     break; // one is enough
                 }
@@ -157,5 +142,15 @@ export class FeedDetection {
             url: feed.url,
             domain,
         };
+    }
+}
+
+/** An href as an absolute address, resolved like the page resolves it ( <base> included ); null when it is not one */
+export function resolveHref(href: string | null): string | null {
+    if (!href) return null;
+    try {
+        return new URL(href, document.baseURI).href;
+    } catch {
+        return null;
     }
 }

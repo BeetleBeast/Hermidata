@@ -1,8 +1,8 @@
-import { ext } from "../shared/utils/BrowserCompat";
+import { browserApi, ext } from "../shared/utils/BrowserCompat";
 import type { FuzzyMatchResult, InputArraySheetType, ShouldReplaceOrBlockReturn, ShouldReplaceReturn } from "../shared/types/index";
 import { getAllHermidata, getSettings } from "../shared/db/Storage";
 import { hasRelatedBookmarkCached } from "./fuzzy";
-import { allHermidataCashed, currentBookmark, setState } from "./state";
+import { currentBookmark, setState } from "./state";
 import { updateIcon } from "./tabs";
 import { getTitleAndChapterFromUrl, TrimTitle } from "../shared/utils/StringOutput";
 import { FolderMapping } from "../settings/build/FolderMapping";
@@ -10,9 +10,19 @@ import { HermidataModel } from "../shared/utils/HermidataSelector";
 import { SHEET_FIRST_DATA_ROW } from "../shared/sheets/sheetConfig";
 import { bookmarkTitleValues, extractTitleFromFormattedBookmark, formatBookmarkTitle } from "../shared/utils/BookmarkTitle";
 
-declare const browser: typeof chrome | undefined;
-
 let currentRequestId = 0;
+
+/**
+ * Where Hermidata keeps its mapped folders, by the browser's fixed id: folder titles are translated
+ * ( "Other bookmarks" is "Weitere Lesezeichen" in German ), the ids are not.
+ */
+const FOLDER_ROOT_ID = { firefox: "menu________", chromium: "2" } as const; // Bookmarks Menu, Other bookmarks
+
+/** The id of the folder that holds the folder mapping: the same one for saving, renaming and the fuzzy search */
+export function getFolderRootId(): string {
+    const isFirefox = browserApi !== undefined && navigator.userAgent.includes("Firefox");
+    return isFirefox ? FOLDER_ROOT_ID.firefox : FOLDER_ROOT_ID.chromium;
+}
 
 export async function writeToBookmarks(hermidata: HermidataModel) {
     const bookmarks = await searchValidBookmarks();
@@ -68,11 +78,8 @@ async function addBookmark(hermidata: HermidataModel) {
         console.warn("Folder mapping not found for", hermidata.novelType, hermidata.GetReadStatus());
         return;
     }
-    const BrowserRoot = browser !== undefined && navigator.userAgent.includes("Firefox")
-    ? "Bookmarks Menu"
-    : "Other bookmarks";
     const pathSegments = folderMapPath.split('/').filter(Boolean);
-    const finalFolderId: string = await createNestedFolders(pathSegments, BrowserRoot);
+    const finalFolderId: string = await createNestedFolders(pathSegments);
     const bookmarkTitle = formatBookmarkTitle(settings.ExtensionBehaviour.BookmarkTitleFormat, bookmarkTitleValues(hermidata));
     const bookmark = await createBookmark({
         parentId: finalFolderId,
@@ -94,12 +101,9 @@ async function replaceBookmark(hermidata: HermidataModel, decision: ShouldReplac
         return;
     }
 
-    const BrowserRoot = browser !== undefined && navigator.userAgent.includes("Firefox")
-    ? "Bookmarks Menu"
-    : "Other bookmarks";
     const pathSegments = folderMapPath.split('/').filter(Boolean);
 
-    const finalFolderId: string = await createNestedFolders(pathSegments, BrowserRoot);
+    const finalFolderId: string = await createNestedFolders(pathSegments);
     const freshBookmarks = await searchValidBookmarks();
     const bookmarkToUpdate = freshBookmarks.find(b => b.url === OldURL);
     const bookmarkToUpdateTest = freshBookmarks.find(b => b.id === OldID);
@@ -189,7 +193,6 @@ async function getTrashFolderId(): Promise<string | null> {
         ext.bookmarks.getTree((nodes) => {
             const trashNode = 
                 findNodeByTitle(nodes[0], "trash") ||
-                findNodeByTitle(nodes[0], "Other bookmarks") ||
                 findNodeByTitle(nodes[0], "bin") ||
                 findNodeByTitle(nodes[0], "Bin") ||
                 findNodeByTitle(nodes[0], "deleted") ||
@@ -211,23 +214,16 @@ function findNodeByTitle(node: chrome.bookmarks.BookmarkTreeNode, title: string)
     }
     return null;
 }
-async function getRootByTitle(title: string) {
+/** The top-level folder with this title, or the tree root. For paths the user typed, which start at a folder's title */
+export async function getRootByTitle(title: string): Promise<string> {
     const trees: chrome.bookmarks.BookmarkTreeNode[] = await new Promise((resolve) => chrome.bookmarks.getTree(resolve));
-    let rootIdList = [];
     const rootNode = trees[0];
-    rootIdList.push(rootNode.id);
-
-    for (const child of rootNode.children || []) {
-        if (child.title === title && !child.url) {
-            rootIdList.push(child.id)
-            return rootIdList.at(-1);
-        }
-    }
-    return rootNode.id;
+    const folder = rootNode.children?.find(child => child.title === title && !child.url);
+    return folder?.id ?? rootNode.id;
 }
 async function searchBookmarks(query: object | string): Promise<chrome.bookmarks.BookmarkTreeNode[]> {
-    if (browser?.bookmarks?.search) {
-        const Results = await browser.bookmarks?.search(query);
+    if (browserApi?.bookmarks?.search) {
+        const Results = await browserApi.bookmarks?.search(query);
         if (Results) return Results;
     }
     return await new Promise<chrome.bookmarks.BookmarkTreeNode[]>((resolve, reject) => {
@@ -238,8 +234,8 @@ async function searchBookmarks(query: object | string): Promise<chrome.bookmarks
     });
 }
 function updateBookmark(id: string, changes: Partial<chrome.bookmarks.BookmarkTreeNode>): Promise<chrome.bookmarks.BookmarkTreeNode> {
-    if (browser?.bookmarks?.update) {
-        return browser.bookmarks.update(id, changes);
+    if (browserApi?.bookmarks?.update) {
+        return browserApi.bookmarks.update(id, changes);
     }
     return new Promise((resolve, reject) => {
         ext.bookmarks.update(id, changes, (result) => {
@@ -249,8 +245,8 @@ function updateBookmark(id: string, changes: Partial<chrome.bookmarks.BookmarkTr
     });
 }
 function moveBookmark(id: string, parentId: string) {
-    if (browser?.bookmarks?.move) {
-        return browser.bookmarks.move(id, { parentId });
+    if (browserApi?.bookmarks?.move) {
+        return browserApi.bookmarks.move(id, { parentId });
     }
     return new Promise((resolve, reject) => {
         ext.bookmarks.move(id, { parentId }, (result) => {
@@ -260,8 +256,8 @@ function moveBookmark(id: string, parentId: string) {
     });
 }
 function createBookmark(bookmarkObj: Partial<chrome.bookmarks.BookmarkTreeNode>): Promise<chrome.bookmarks.BookmarkTreeNode> {
-    if (browser?.bookmarks?.create) {
-        return browser.bookmarks.create(bookmarkObj);
+    if (browserApi?.bookmarks?.create) {
+        return browserApi.bookmarks.create(bookmarkObj);
     }
     return new Promise((resolve, reject) => {
         ext.bookmarks.create(bookmarkObj, (result) => {
@@ -271,8 +267,8 @@ function createBookmark(bookmarkObj: Partial<chrome.bookmarks.BookmarkTreeNode>)
     });
 }
 export function getBookmarkChildren(parentId = "2"): Promise<chrome.bookmarks.BookmarkTreeNode[]> {
-    if (browser?.bookmarks?.getChildren) {
-        return browser.bookmarks.getChildren(parentId);
+    if (browserApi?.bookmarks?.getChildren) {
+        return browserApi.bookmarks.getChildren(parentId);
     }
     return new Promise((resolve, reject) => {
         ext.bookmarks.getChildren(parentId, (children) => {
@@ -345,9 +341,9 @@ async function updateInvalidBookmark(fuzzyPromise: Promise<FuzzyMatchResult>, se
 async function getHermidataFromUrl(url?: string): Promise<HermidataModel | null> {
     if (!url) return null;
 
-    const allHermidata = Object.values(allHermidataCashed || await getAllHermidata());
+    const allHermidata = Object.values(await getAllHermidata());
 
-    const hermidata = allHermidata.find(h => h.chapter.bookmarks[h.chapter.bookmarkInUse].url === url) ?? null;
+    const hermidata = allHermidata.find(h => h.chapter?.bookmarks?.[h.chapter.bookmarkInUse]?.url === url) ?? null;
 
     if (!hermidata) return null;
 
@@ -363,20 +359,15 @@ async function getHermidataColour(url?: string): Promise<string | null> {
 }
 
 // Main entry point
-export async function createNestedFolders(pathSegments: string[], rootTitle: string): Promise<string> {
-    const rootId = await getRootByTitle(rootTitle);
-    if (!rootId) throw new Error(`Root folder "${rootTitle}" not found`);
+export async function createNestedFolders(pathSegments: string[]): Promise<string> {
+    const rootId = getFolderRootId();
     const existingFolder = await findFolderPath(rootId, pathSegments);
     if (existingFolder) return existingFolder.id;
-    debugger;
     return createMissingFolders(rootId, pathSegments);
 
 }
 
-export async function findNestedFolder(pathSegments: string[], rootTitle: string): Promise<string | null> {
-    const rootId = await getRootByTitle(rootTitle);
-    if (!rootId) return null;
-    
+export async function findNestedFolder(pathSegments: string[], rootId: string): Promise<string | null> {
     const existingFolder = await findFolderPath(rootId, pathSegments);
     return existingFolder?.id ?? null;
 }

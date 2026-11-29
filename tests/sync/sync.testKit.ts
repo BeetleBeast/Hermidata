@@ -107,7 +107,7 @@ export const T0 = '2026-11-01T10:00:00.000Z';
 export function makeNovel(i: number, over: { title?: string; updated?: string; added?: string } = {}): Hermidata {
     const bm = `bm${i}`;
     return {
-        version: 12, id: `${1000000 + i}`, title: over.title ?? `Novel ${i}`,
+        version: 13, id: `${1000000 + i}`, title: over.title ?? `Novel ${i}`,
         novelType: 'Manhwa', source: 'manhwaSite.com',
         chapter: {
             latest: 10 + i, lastChecked: T0,
@@ -170,18 +170,30 @@ export class MemoryKeyStore implements KeyStore {
 export const devices: Array<{ sync: HermidataSync }> = [];
 export const resetDevices = () => { devices.length = 0; };
 
-export function makeDevice(cloud: FakeCloud, id: string, initial: Hermidata[] = [], opts: { push?: boolean; backend?: SyncBackend; keyStore?: KeyStore } = {}) {
+type DeviceOptions = {
+    push?: boolean;
+    backend?: SyncBackend;
+    keyStore?: KeyStore;
+    /** How this device migrates a remote entry; null when it cannot. Defaults to taking every entry as it is. */
+    prepareRemote?: (h: Hermidata) => Hermidata | null;
+};
+
+export function makeDevice(cloud: FakeCloud, id: string, initial: Hermidata[] = [], opts: DeviceOptions = {}) {
     const db = new Map<string, Hermidata>(initial.map(h => [h.id, clone(h)]));
     const notices = { tooBig: [] as number[], nearlyFull: [] as number[], errors: [] as string[], locked: 0 };
     const keyStore = opts.keyStore ?? new MemoryKeyStore();
     let fetchCount = 0;
+    let readsFail = false;
     const api = cloud.apiForDevice();
 
     const sync = new HermidataSync({
-        getAll: async () => [...db.values()].map(clone),
+        getAll: async () => {
+            if (readsFail) throw new Error('simulated IndexedDB read failure');
+            return [...db.values()].map(clone);
+        },
         put: async h => { db.set(h.id, clone(h)); },
         remove: async key => { db.delete(key); },
-        prepareRemote: h => h,
+        prepareRemote: opts.prepareRemote ?? (h => h),
         getDeviceId: async () => id,
         onTooBig: kb => notices.tooBig.push(kb),
         onNearlyFull: kb => notices.nearlyFull.push(kb),
@@ -196,6 +208,8 @@ export function makeDevice(cloud: FakeCloud, id: string, initial: Hermidata[] = 
         /** this device's own storage.local (tombstones, flags, sync config) */
         local: api.storage.local as FakeLocalArea,
         list: () => sorted([...db.values()]),
+        /** while on, reading the library fails ( like a broken IndexedDB ); writes still work */
+        failReads(on: boolean) { readsFail = on; },
         start: async () => {
             // newer builds have a pull-only first run; this is a no-op on builds without enablePush
             if (opts.push !== false) void (sync as any).enablePush?.();
@@ -249,6 +263,23 @@ export async function settle(ms = 60_000) {
 export const realSetTimeout = globalThis.setTimeout; // captured at import, before fake timers replace it
 export const realTick = (ms = 1) => new Promise<void>(r => realSetTimeout(r, ms));
 
+// ------------------------------------------------------- snapshot payloads
+
+/** What a plain published string holds ( `{ e: entries, t: tombstones }` ), read without the engine's checks. */
+export async function readSnapshot(data: string): Promise<{ e: any[]; t: Record<string, number> }> {
+    const bytes = Uint8Array.from(atob(data), c => c.charCodeAt(0));
+    const text = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    return JSON.parse(text);
+}
+
+/** A plain published string holding any payload, including ones no device would write. */
+export async function packSnapshot(payload: unknown): Promise<string> {
+    const buf = await new Response(new Blob([JSON.stringify(payload)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer();
+    let bin = '';
+    for (const byte of new Uint8Array(buf)) bin += String.fromCharCode(byte);
+    return btoa(bin);
+}
+
 // ------------------------------------------------ a generic in-memory backend
 
 /**
@@ -265,6 +296,13 @@ export class FakeRemote {
 
     constructor(maxBytes?: number) {
         this.maxBytes = maxBytes;
+    }
+
+    /** Another device published this string: bump the version and tell the watchers. */
+    publish(data: string): void {
+        this.blob = data;
+        this.version++;
+        for (const w of this.watchers) Promise.resolve().then(w);
     }
 
     connect(): SyncBackend {

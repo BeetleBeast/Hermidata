@@ -4,11 +4,11 @@ import { ext } from "../utils/BrowserCompat";
 import { logConsoleError, WarningMessage } from "../utils/ErrorMessage";
 import { isNewerItem } from "../utils/Unread";
 
-import { getAllHermidata, putHermidata, deleteHermidata, isHermidataLatestVersion, getSettings } from '../db/db';
+import { readAllHermidata, putHermidata, deleteHermidata, isHermidataLatestVersion, getSettings } from '../db/db';
 import { resolveTombstoneTtlDays } from '../utils/SettingsValues';
 import { BrowserSyncBackend } from './BrowserSyncBackend';
 import { LocalBackend } from './LocalBackend';
-import type { EnvelopeHeader, KeyStore, RemoteBlob, SyncBackend, SyncBackendConfig, SyncStatus, SyncSwitchMode, WriteResult } from '../types';
+import type { EnvelopeHeader, KeyStore, PullOutcome, PushOutcome, RemoteBlob, SyncBackend, SyncBackendConfig, SyncStatus, SyncSwitchMode, WriteResult } from '../types';
 import { ConflictError } from '../utils/dedicatedErrors';
 import { headerRev, isEnvelope, openSnapshot, readEnvelopeHeader, sealSnapshot } from './libraryCrypto';
 import { IdbKeyStore } from './keyStore';
@@ -17,6 +17,8 @@ import {
 } from './syncConfig';
 import { backgroundAlarms } from './syncAlarms';
 import { POLL_ALARM } from './WebDavBackend';
+import { registerSyncOwner } from './syncClient';
+import { kbCounter } from './syncQuota';
 
 
 // ---------------------------------------------------------------- constants
@@ -44,9 +46,12 @@ type Opened = { plain: string; header: EnvelopeHeader | null } | 'locked' | 'und
 type SealTarget = { header: null } | { header: EnvelopeHeader; key: CryptoKey } | 'locked';
 type Outgoing = { data: string; plain: string; header: EnvelopeHeader | null };
 type Tombstones = Record<string, number>;
-type LocalState = { all: Hermidata[]; tombs: Tombstones };
+/** What a push publishes: this device's library, the remote entries it cannot read ( passed on as they are ), live tombstones. */
+type LocalState = { all: Hermidata[]; opaque: Hermidata[]; tombs: Tombstones };
+type PushStart = { base: Known | null; ifMatch: string | undefined } | 'unreadable' | 'locked';
 
 export interface SyncDeps {
+    /** Must reject when the library cannot be read: an empty array means the library IS empty, and is merged as such. */
     getAll(): Promise<Hermidata[]>;
     /** Must NOT trigger a re-sync (your putHermidata(h, false)). */
     put(h: Hermidata): Promise<void>;
@@ -112,10 +117,10 @@ const unpackTs = (v: unknown) => walk(v, (k, x) =>
     TS_KEYS.has(k) && typeof x === 'number' ? new Date(x).toISOString() : x);
 
 /** RSS cache (lastFetched / latestItem) is per-device and re-fetchable: don't sync it. */
-const stripRss = (h: Hermidata): Hermidata => ({
+const stripRss = (h: Hermidata): Hermidata => (Array.isArray(h.rss) ? {
     ...h,
     rss: h.rss.map(({ lastFetched, latestItem, ...config }: any) => config as Feed),
-});
+} : h);
 
 /**
  * When a remote entry wins, keep this device's RSS cache for feeds it already has.
@@ -137,29 +142,58 @@ function withLocalRssCache(remote: Hermidata, local?: Hermidata): Hermidata {
 
 // --------------------------------------------------------- snapshot codec
 
-/** Library + tombstones -> one gzip+base64 string. */
-async function encodePayload(all: Hermidata[], tombs: Tombstones): Promise<string> {
-    return gzipB64(JSON.stringify({ e: packTs(all.map(stripRss)), t: tombs }));
+/** Library + tombstones -> one gzip+base64 string. Entries are sorted by id, so every device writes the same order. */
+async function encodePayload({ all, opaque, tombs }: LocalState): Promise<string> {
+    const entries = [...all.map(stripRss), ...opaque].sort((a, b) => compareText(a.id, b.id));
+    return gzipB64(JSON.stringify({ e: packTs(entries), t: tombs }));
 }
 
-/** The reverse of encodePayload. Throws if the string is not a valid snapshot. */
+/** The reverse of encodePayload. Throws if the string is not a snapshot; entries without an id and bad tombstones are dropped. */
 async function decodePayload(packed: string): Promise<Snapshot> {
-    const payload = JSON.parse(await gunzipB64(packed)) as { e: unknown; t?: Tombstones };
-    return { entries: unpackTs(payload.e) as Hermidata[], tombstones: payload.t ?? {} };
+    const payload: unknown = JSON.parse(await gunzipB64(packed));
+    if (!isRecord(payload) || !Array.isArray(payload.e)) throw new Error('not a library snapshot');
+    const entries = (unpackTs(payload.e) as unknown[]).filter(isMergeable);
+    return { entries, tombstones: readTombstones(payload.t) };
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** All the engine needs to merge an entry by id. Whether the rest is a valid entry is up to prepareRemote. */
+const isMergeable = (v: unknown): v is Hermidata => isRecord(v) && typeof v.id === 'string' && v.id !== '';
+
+function readTombstones(t: unknown): Tombstones {
+    if (t === undefined) return {};
+    if (!isRecord(t)) throw new Error('snapshot tombstones are not a map');
+    return Object.fromEntries(Object.entries(t).filter((pair): pair is [string, number] => Number.isFinite(pair[1])));
 }
 
 // ------------------------------------------------------------ small helpers
 
-const ts = (h: Hermidata) => Date.parse(h.meta.updated) || 0;
+/** When an entry was last edited; 0 when it has no readable time ( e.g. an entry from a newer version ). */
+const ts = (h: Hermidata) => Date.parse((h as Partial<Hermidata>).meta?.updated ?? '') || 0;
 const toKb = (bytes: number) => Math.round(bytes / 1024);
+const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
+/** The part of an entry that syncs, as text: equal for equal content, whichever device it comes from. */
+const syncedForm = (h: Hermidata) => JSON.stringify(packTs(stripRss(h)));
+
+/**
+ * Which of two copies of one entry wins: > 0 for a, < 0 for b, 0 when they are the same.
+ * The later meta.updated wins. On equal times the larger synced form wins, so every device picks the same copy.
+ */
+const compareEdits = (a: Hermidata, b: Hermidata) => ts(a) - ts(b) || compareText(syncedForm(a), syncedForm(b));
+
+/** Deleted on some device after this copy was edited. On equal times the edit wins, so a tie never loses an entry. */
+const deletedAfter = (h: Hermidata, deletedAt: number | undefined) => (deletedAt ?? 0) > ts(h);
 
 // -------------------------------------------------------------------- class
 /**
  * All-or-nothing library sync. The engine decides WHAT to publish; a SyncBackend decides WHERE.
  * - the whole library is one compressed snapshot, published in a single write
- * - per-novel conflict resolution by newest meta.updated
+ * - per-novel conflict resolution by newest meta.updated, ties broken the same way on every device ( compareEdits )
  * - deletes are tombstones, so merging never resurrects a deleted novel
  * - nothing is ever pushed before the first pull has finished
+ * - remote entries this device cannot migrate ( e.g. from a newer version ) are published again as they are
  * - switching backends starts over: pull first, then publish (or adopt the remote copy when asked to)
  */
 export class HermidataSync {
@@ -170,7 +204,7 @@ export class HermidataSync {
     private dirty = false;                              // local changes made before ready
     private pendingPush = false;                        // a push failed (e.g. server down): retry on the next pull, even when the remote is unchanged
     private known: Known | null = null;                 // newest published snapshot we have merged or written
-    private readonly keyCache = new Map<string, CryptoKey>();
+    private opaque = new Map<string, Hermidata>();      // entries of `known` this device cannot migrate: published again unchanged
     private lockedKid: string | null = null;            // the key we last reported as missing
     private sealRevStored: string | null | undefined;   // what SEAL_HEADER_KEY holds, once known
     private unreadableVersion: string | undefined;      // version of a published snapshot that could not be opened
@@ -214,6 +248,7 @@ export class HermidataSync {
             this.backend = backend;
             this.localOnly = backend instanceof LocalBackend;
             this.known = null;
+            this.opaque = new Map();
             this.ready = false;
             this.pendingPush = false;                                   // the first pull on the new backend decides what to publish
             this.incompleteRetries = 0;
@@ -338,32 +373,36 @@ export class HermidataSync {
 
     // ----------------------------------------------------------------- pull
 
-    /** One poll: read the remote, then retry a push that failed earlier. A poll that cannot reach the remote throws. */
+    /**
+     * One poll: read the remote, then retry a push that failed earlier. A poll that cannot reach the remote throws.
+     * Synced means the remote holds this device's library: not while it cannot be read, a push is due, or it is too full.
+     */
     private async pull(): Promise<void> {
-        await this.pullRemote();
-        if (!this.pendingPush) await this.recordStatus(true);           // reachable, but unpublished edits are not "synced" yet
-        else this.schedulePush();                                       // pendingPush is only ever set once ready
+        const outcome = await this.pullRemote();
+        if (outcome === 'synced' && this.pendingPush) { this.schedulePush(); return; }  // the push records how it went
+        await this.recordStatus(outcome === 'synced' && !await this.isBlocked());
     }
 
     /** The first pull is also the startup sync: only after it finishes is pushing allowed. */
-    private async pullRemote(): Promise<void> {
+    private async pullRemote(): Promise<PullOutcome> {
         const result = await this.readRemote();
 
         // remote exists but isn't fully readable yet: stay not-ready so we never overwrite it
-        if (result === 'incomplete') { this.retryIncomplete(); return; }
-        if (result === 'locked') return;                                // encrypted and no key yet: wait for unlock
+        if (result === 'incomplete') { this.retryIncomplete(); return 'waiting'; }
+        if (result === 'locked') return 'waiting';                      // encrypted and no key yet: wait for unlock
         this.incompleteRetries = 0;
         if (result === 'none') {
             if (!this.ready) { await this.clearAdoptIfPending(); this.markReady(true); }
-            return;
+            return 'synced';
         }
 
         // our own write, or a version we already merged
-        if (result === 'unchanged') { if (!this.ready) this.markReady(false); return; }
+        if (result === 'unchanged') { if (!this.ready) this.markReady(false); return 'synced'; }
 
         if (!this.ready && await this.adoptPending()) await this.adoptRemote(result.snapshot, result.known);
         else await this.mergeRemote(result.snapshot, result.known);
         if (!this.ready) this.markReady(false);
+        return 'synced';
     }
 
     private markReady(remoteWasEmpty: boolean): void {
@@ -429,13 +468,12 @@ export class HermidataSync {
         return this.deps.keyStore ??= new IdbKeyStore();
     }
 
-    /** Misses are not cached: unlocking in Settings stores the key, and the next read must find it. */
-    private async keyFor(kid: string): Promise<CryptoKey | undefined> {
-        const cached = this.keyCache.get(kid);
-        if (cached) return cached;
-        const key = await this.keyStore().get(kid);
-        if (key) this.keyCache.set(kid, key);
-        return key;
+    /**
+     * Always asks the key store, never a copy: Settings stores and deletes keys from its own page, and the next read
+     * or write has to see that, so a key that was removed stops working here too.
+     */
+    private keyFor(kid: string): Promise<CryptoKey | undefined> {
+        return this.keyStore().get(kid);
     }
 
     private reportLocked(kid: string): void {
@@ -487,13 +525,15 @@ export class HermidataSync {
     private async mergeRemote(remote: Snapshot, known: Known, pushIfBehind = true): Promise<void> {
         const local = await this.loadLocalMap();
         const tombs = await this.loadTombstones();
+        const opaque = new Map<string, Hermidata>();
 
         await this.applyRemoteDeletes(remote.tombstones, local, tombs);
-        const behindOnEntries = await this.applyRemoteEntries(remote.entries, local, tombs);
+        const behindOnEntries = await this.applyRemoteEntries(remote.entries, local, tombs, opaque);
         const missingLocal = this.remoteLacksLocal(remote.entries, local);
 
         await this.saveTombstones(await this.pruneTombstones(tombs));
         await this.setKnown(known);
+        this.opaque = opaque;
 
         // converges: after one push the remote is not behind
         if (pushIfBehind && (behindOnEntries || missingLocal)) this.schedulePush();
@@ -514,14 +554,16 @@ export class HermidataSync {
     private async adoptRemote(remote: Snapshot, known: Known): Promise<void> {
         const local = await this.loadLocalMap();
         const remoteIds = new Set(remote.entries.map(r => r.id));
+        const opaque = new Map<string, Hermidata>();
 
         for (const id of local.keys()) {
             if (!remoteIds.has(id)) await this.deps.remove(id);            // no tombstone: the remote never had it
         }
-        for (const r of remote.entries) await this.takeRemoteEntry(r, local.get(r.id), {});
+        for (const r of remote.entries) await this.takeRemoteEntry(r, local.get(r.id), {}, opaque);
 
         await this.saveTombstones(await this.pruneTombstones({ ...remote.tombstones }));
         await this.setKnown(known);
+        this.opaque = opaque;
         await this.api.storage.local.set({ [SYNC_ADOPT_KEY]: false });
     }
 
@@ -529,7 +571,7 @@ export class HermidataSync {
         return new Map((await this.deps.getAll()).map(h => [h.id, h]));
     }
 
-    /** Remote tombstones: remove local novels not edited since, and remember the tombstones. */
+    /** Remote tombstones: remove local novels not edited since ( see deletedAfter ), and remember the tombstones. */
     private async applyRemoteDeletes(
         remoteTombs: Tombstones,
         local: Map<string, Hermidata>,
@@ -537,7 +579,7 @@ export class HermidataSync {
     ): Promise<void> {
         for (const [id, at] of Object.entries(remoteTombs)) {
             const l = local.get(id);
-            if (l && ts(l) < at) {
+            if (l && deletedAfter(l, at)) {
                 await this.deps.remove(id);
                 local.delete(id);
             }
@@ -550,27 +592,38 @@ export class HermidataSync {
         entries: Hermidata[],
         local: Map<string, Hermidata>,
         tombs: Tombstones,
+        opaque: Map<string, Hermidata>,
     ): Promise<boolean> {
         let remoteBehind = false;
         for (const r of entries) {
-            if (await this.applyRemoteEntry(r, local.get(r.id), tombs)) remoteBehind = true;
+            if (await this.applyRemoteEntry(r, local.get(r.id), tombs, opaque)) remoteBehind = true;
         }
         return remoteBehind;
     }
 
-    /** One entry, newest wins. True if the remote is behind this device for it. */
-    private async applyRemoteEntry(r: Hermidata, l: Hermidata | undefined, tombs: Tombstones): Promise<boolean> {
-        if ((tombs[r.id] ?? 0) > ts(r)) return true;                    // deleted here after that edit
-        if (!l || ts(r) > ts(l)) { await this.takeRemoteEntry(r, l, tombs); return false; }
-        return ts(l) > ts(r);                                           // local is newer
+    /** One entry, the winner of compareEdits. True if the remote is behind this device for it. */
+    private async applyRemoteEntry(r: Hermidata, l: Hermidata | undefined, tombs: Tombstones, opaque: Map<string, Hermidata>): Promise<boolean> {
+        if (deletedAfter(r, tombs[r.id])) return true;                  // deleted here after that edit
+        const order = l ? compareEdits(r, l) : 1;
+        if (order > 0) await this.takeRemoteEntry(r, l, tombs, opaque);
+        return order < 0;                                               // local wins
     }
 
-    private async takeRemoteEntry(r: Hermidata, l: Hermidata | undefined, tombs: Tombstones): Promise<void> {
-        const ready = this.deps.prepareRemote(r);
-        if (!ready) { this.deps.onError(`[Sync] could not migrate ${r.id}, skipped`, null); return; }
-
-        await this.deps.put(withLocalRssCache(ready, l));
+    /** Stores the remote copy. One this device cannot migrate is kept aside instead, and published again unchanged. */
+    private async takeRemoteEntry(r: Hermidata, l: Hermidata | undefined, tombs: Tombstones, opaque: Map<string, Hermidata>): Promise<void> {
+        const ready = this.migrate(r);
+        if (ready) await this.deps.put(withLocalRssCache(ready, l));
+        else opaque.set(r.id, r);
         delete tombs[r.id];                                             // re-added after a deletion
+    }
+
+    /** null when this device cannot bring the entry to its own version, also when trying throws. */
+    private migrate(r: Hermidata): Hermidata | null {
+        try {
+            return this.deps.prepareRemote(r);
+        } catch {
+            return null;
+        }
     }
 
     private remoteLacksLocal(remoteEntries: Hermidata[], local: Map<string, Hermidata>): boolean {
@@ -584,86 +637,111 @@ export class HermidataSync {
     private async pushSnapshot(): Promise<void> {
         if (!this.ready) { this.dirty = true; return; }
 
-        this.pendingPush = true;                                        // cleared only by a push that got through
+        this.pendingPush = true;                                        // cleared only by a push that settled it
         for (let attempt = 0; attempt < MAX_PUSH_ATTEMPTS; attempt++) {
-            if (await this.tryPush() === 'done') { await this.pushSucceeded(); return; }
+            const outcome = await this.tryPush();
+            if (outcome !== 'conflict') { await this.settlePush(outcome); return; }
         }
         this.pendingPush = false;                                       // conflicts are not an outage: the next change or write retries
         this.deps.onError('[Sync] gave up publishing after repeated conflicts', null);
+        await this.recordStatus(false);
     }
 
-    private async pushSucceeded(): Promise<void> {
-        this.pendingPush = false;
-        await this.recordStatus(true);
+    /**
+     * Synced only when the remote now holds this device's library: it was written, or it was reachable and held all
+     * of it already. Unreadable or locked: the next pull that can read the remote retries. Too big: only a change can help.
+     */
+    private async settlePush(outcome: Exclude<PushOutcome, 'conflict'>): Promise<void> {
+        const synced = outcome === 'written' || outcome === 'up-to-date';
+        if (synced || outcome === 'too-big') this.pendingPush = false;
+        await this.recordStatus(synced);
     }
 
     /** One read-merge-write round. 'conflict' means someone else wrote in between, so go again. */
-    private async tryPush(): Promise<'done' | 'conflict'> {
-        let base = await this.readBase();
-        let ifMatch = base === 'unusable' ? undefined : base?.blob.version;
-        if (base === 'unusable') {
-            // never write over what we cannot read, unless the user chose to replace it (replaceUnreadable)
-            if (this.unreadableVersion === undefined || !(await this.pendingRecord())?.replace) return 'done';
-            base = null;
-            ifMatch = this.unreadableVersion;
-        }
+    private async tryPush(): Promise<PushOutcome> {
+        const start = await this.pushStart();
+        if (typeof start === 'string') return start;
+        const { base, ifMatch } = start;
 
         const state = await this.collectLocalState();
-        if (!state) return 'done';                                      // never publish an empty library
+        if (!state) return 'up-to-date';                                // nothing here, nothing published: never publish an empty library
 
-        const packed = await encodePayload(state.all, state.tombs);
+        const packed = await encodePayload(state);
         const target = await this.sealTarget(base);
-        if (target === 'locked') return 'done';                         // cannot seal: never publish in the clear instead
+        if (target === 'locked') return 'locked';                       // cannot seal: never publish in the clear instead
 
         // e.g. an RSS-only refresh. Plaintext is compared because every encryption uses a fresh IV.
-        if (base?.plain === packed && headerRev(base.header) === headerRev(target.header)) return 'done';
+        if (base?.plain === packed && headerRev(base.header) === headerRev(target.header)) return 'up-to-date';
 
         const data = target.header ? await sealSnapshot(packed, target.header, target.key) : packed;
         return this.publish({ data, plain: packed, header: target.header }, ifMatch);
     }
 
+    /** What the write is based on and which version it replaces, or why nothing may be written. */
+    private async pushStart(): Promise<PushStart> {
+        const base = await this.readBase();
+        if (typeof base !== 'string') return { base, ifMatch: base?.blob.version };
+        // never write over what we cannot read, unless the user chose to replace it (replaceUnreadable)
+        if (this.unreadableVersion === undefined || !(await this.pendingRecord())?.replace) return base;
+        return { base: null, ifMatch: this.unreadableVersion };
+    }
+
     /** What the write will be based on, after merging it. Null when nothing is published yet. */
-    private async readBase(): Promise<Known | null | 'unusable'> {
+    private async readBase(): Promise<Known | null | 'unreadable' | 'locked'> {
         this.unreadableVersion = undefined;
         const blob = await this.backend.read(this.known?.blob.version);
 
         if (blob === null) return null;
         if (blob === 'unchanged') return this.known;                    // we hold exactly what is published
-        if (blob === 'incomplete') { this.retryIncomplete(); return 'unusable'; }
+        if (blob === 'incomplete') { this.retryIncomplete(); return 'unreadable'; }
         if (blob.version === this.known?.blob.version) return this.known;
 
         const decoded = await this.decodeSnapshot(blob);
-        if (typeof decoded !== 'object') return 'unusable';             // undecodable or locked: leave the remote alone
+        if (decoded === 'locked') return 'locked';                      // leave the remote alone
+        if (typeof decoded !== 'object') return 'unreadable';
         await this.mergeRemote(decoded.snapshot, decoded.known, false); // fold in what others wrote
         return decoded.known;
     }
 
-    private async publish(out: Outgoing, ifMatch: string | undefined): Promise<'done' | 'conflict'> {
+    private async publish(out: Outgoing, ifMatch: string | undefined): Promise<PushOutcome> {
         try {
-            await this.afterWrite(await this.backend.write(out.data, ifMatch), out);
-            return 'done';
+            const result = await this.backend.write(out.data, ifMatch);
+            await this.afterWrite(result, out);
+            return result.status === 'written' ? 'written' : 'too-big';
         } catch (err) {
             if (err instanceof ConflictError) return 'conflict';
             throw err;
         }
     }
 
-    /** Local library plus live tombstones, or null when there is nothing worth publishing. */
+    /** Local library, unreadable remote entries and live tombstones, or null when there is nothing worth publishing. */
     private async collectLocalState(): Promise<LocalState | null> {
-        const all = await this.deps.getAll();
+        const local = await this.deps.getAll();
         const tombs = await this.pruneTombstones(await this.loadTombstones());
-        this.dropSupersededTombstones(tombs, all);
+        this.dropSupersededTombstones(tombs, local);
+        const opaque = this.opaqueToPublish(local, tombs);
+        const replaced = new Set(opaque.map(o => o.id));
+        const all = local.filter(h => !replaced.has(h.id));            // the newer copy this device cannot read goes out instead
 
-        const nothingToPublish = all.length === 0 && Object.keys(tombs).length === 0;
-        return nothingToPublish ? null : { all, tombs };
+        const nothingToPublish = all.length === 0 && opaque.length === 0 && Object.keys(tombs).length === 0;
+        return nothingToPublish ? null : { all, opaque, tombs };
     }
 
-    /** A tombstone is obsolete once the novel was re-added after the deletion. */
+    /** The unreadable remote copies that still win over whatever this device did to those entries since. */
+    private opaqueToPublish(local: Hermidata[], tombs: Tombstones): Hermidata[] {
+        const byId = new Map(local.map(h => [h.id, h]));
+        return [...this.opaque.values()].filter(o => {
+            const l = byId.get(o.id);
+            return !deletedAfter(o, tombs[o.id]) && (!l || compareEdits(o, l) > 0);
+        });
+    }
+
+    /** A tombstone is obsolete once the novel was re-added after the deletion, or at the same time ( a tie keeps the entry ). */
     private dropSupersededTombstones(tombs: Tombstones, all: Hermidata[]): void {
         const byId = new Map(all.map(h => [h.id, h]));
         for (const [id, at] of Object.entries(tombs)) {
             const h = byId.get(id);
-            if (h && ts(h) > at) delete tombs[id];
+            if (h && !deletedAfter(h, at)) delete tombs[id];
         }
     }
 
@@ -680,6 +758,11 @@ export class HermidataSync {
     }
 
     // ----------------------------------------------------------------- quota
+
+    private async isBlocked(): Promise<boolean> {
+        const got = await this.api.storage.local.get(BLOCKED_KEY);
+        return got[BLOCKED_KEY] === true;
+    }
 
     private async markBlocked(neededBytes: number): Promise<void> {
         await this.api.storage.local.set({ [BLOCKED_KEY]: true });
@@ -721,44 +804,6 @@ async function getDeviceId(): Promise<string> {
     return _deviceId
 }
 
-export async function checkSyncQuota(): Promise<void> {
-    // 1. Get current usage
-    const used_Items = (await ext.storage.sync.getKeys()).length;
-    const used_bytes = await ext.storage.sync.getBytesInUse();
-    const used_bytes_per_item = 1070 // average
-    // 2. get max usage
-    const max_items = getMaxItemsCount();
-    const max_bytes = getMaxByteCount();
-    const max_bytes_per_item = getMaxByteCountPerItem();
-    // 3. log current usage
-    console.group('[Sync] Current usage');
-    
-    console.log(`[Sync] Used ${used_Items} of ${max_items} items (${Math.round(used_Items / max_items * 100)}%)`);
-    console.log(`[Sync] Used ${used_bytes} of ${max_bytes} bytes (${Math.round( used_bytes / max_bytes * 100)}%)`);
-    console.log(`[Sync] Used ${used_bytes_per_item} of ${max_bytes_per_item} bytes per item (${Math.round( used_bytes_per_item / max_bytes_per_item * 100)}%)`);
-    // 4. warn if close to limit
-
-    if (
-        used_Items >( max_items * 0.9) ||
-        used_bytes > (max_bytes * 0.9) ||
-        used_bytes_per_item > (max_bytes_per_item * 0.9)
-    ) console.warn('[Sync] Approaching sync storage limit')
-
-    console.groupEnd();
-}
-function getMaxItemsCount(): number {
-    const MAX = ext.storage.sync.MAX_ITEMS ?? 512;
-    return MAX;
-}
-function getMaxByteCount(): number {
-    const MAX = ext.storage.sync.QUOTA_BYTES ?? 102400;
-    return MAX;
-}
-function getMaxByteCountPerItem(): number {
-    const MAX = ext.storage.sync.QUOTA_BYTES_PER_ITEM ?? 8192;
-    return MAX;
-}
-const kbCounter = (kb: number) => `${kb}KB --> ${Math.round(kb / getMaxByteCount() * 100)}% of max ${getMaxByteCount()}`;
 
 function notifySyncTooBig(kbCounter: string): void {
     const message = `[Sync] Too big: ${kbCounter}`;
@@ -784,7 +829,7 @@ function notifySyncLocked(): void {
 
 
 const sync = new HermidataSync({
-    getAll: async () => Object.values(await getAllHermidata()),
+    getAll: async () => Object.values(await readAllHermidata()),
     put: h => putHermidata(h, false),          // false = don't re-sync
     remove: id => deleteHermidata(id, false),  // false = don't re-sync
     prepareRemote: h => {
@@ -802,17 +847,22 @@ const sync = new HermidataSync({
     onLocked: () => notifySyncLocked(),
 });
 
-/** Call after every putHermidata() — pushes just that one entry to sync */
-export const pushToSync = (_entry?: Hermidata) => sync.schedulePush();
-/** Call after every deleteHermidata() — removes entry from sync too */
-export const removeFromSync = (id: string) => sync.recordDelete(id);
+/**
+ * Background only, synchronously at startup ( before any migration writes ): makes this context's engine the one
+ * every library write reports to. Pages reach it through the SYNC_LOCAL_CHANGE / SYNC_RECORD_DELETE messages.
+ */
+export const initSyncOwner = () => registerSyncOwner(sync);
+/** From a page: it changed the library, so publish the change */
+export const pushLocalChange = () => sync.schedulePush();
+/** From a page: it deleted this entry, so remember the tombstone */
+export const recordLocalDelete = (id: string) => sync.recordDelete(id);
 const backendEnv = () => ({ api: ext, getDeviceId, alarms: backgroundAlarms() });
 
 /** Register in background.ts — starts syncing through the backend this device is configured for */
 export const initSync = () => { void startConfiguredSync(); };
 
 async function startConfiguredSync(): Promise<void> {
-    const config = await resolveSyncConfig(ext.storage.local, async () => Object.keys(await getAllHermidata()).length > 0);
+    const config = await resolveSyncConfig(ext.storage.local, async () => Object.keys(await readAllHermidata()).length > 0);
     if (config.kind === 'browser') {
         void backgroundAlarms()?.clear(POLL_ALARM);                 // a poll alarm left over from WebDAV
         sync.start();

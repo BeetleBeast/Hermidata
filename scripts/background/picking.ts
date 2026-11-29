@@ -1,6 +1,6 @@
 import type { PickedElementData, RuntimeMessage } from "../content/picker";
 import { saveHermidata } from "../shared/db/Storage";
-import type { Hermidata } from "../shared/types";
+import type { Hermidata, PickResultResponse } from "../shared/types";
 import { HermidataModel } from "../shared/utils/HermidataSelector";
 import { getMultipleTitles, TrimTitle } from "../shared/utils/StringOutput";
 
@@ -8,24 +8,32 @@ import { getMultipleTitles, TrimTitle } from "../shared/utils/StringOutput";
 
 const pendingPicks = new Map<number, (result: PickedElementData | null) => void>();
 
-chrome.runtime.onMessage.addListener((msg: RuntimeMessage, sender) => {
+chrome.runtime.onMessage.addListener((msg: RuntimeMessage, sender, sendResponse) => {
     const tabId = sender.tab?.id;
+    if (tabId === undefined || (msg.action !== "elementPicked" && msg.action !== "pickingCancelled")) return;
 
-    if (tabId === undefined) return;
-    
-    const resolve = pendingPicks.get(tabId);
-    if (!resolve) return;
-
-    if (msg.action === "elementPicked") resolve(msg.data);
-    else if (msg.action === "pickingCancelled") resolve(null);
-
-    pendingPicks.delete(tabId);
+    const settled = settlePick(tabId, msg.action === "elementPicked" ? msg.data : null);
+    // nothing waits for it when the worker was stopped during the pick: the page asks the user to pick again
+    sendResponse({ status: settled ? "ok" : "expired" } satisfies PickResultResponse);
 });
+
+/** Ends the pick waiting in this tab with its result; false when no pick waits there */
+export function settlePick(tabId: number, result: PickedElementData | null): boolean {
+    const resolve = pendingPicks.get(tabId);
+    if (!resolve) return false;
+    pendingPicks.delete(tabId);
+    resolve(result);
+    return true;
+}
+
+/** Waits for the pick in this tab; a pick still waiting there ends as cancelled */
+export function waitForPick(tabId: number): Promise<PickedElementData | null> {
+    settlePick(tabId, null);
+    return new Promise<PickedElementData | null>((resolve) => pendingPicks.set(tabId, resolve));
+}
 
 
 class ElementPicker {
-
-    private currentTabId: number | null = null;
 
     public async init(entry: HermidataModel, tabId: number) {
 
@@ -43,10 +51,6 @@ class ElementPicker {
         
         // normalize titles
         entry = this.normalizeTitles(newTitle, entry);
-        
-
-        // give feedback to user
-        await this.giveFeedback();
 
         // Save to storage
         await saveHermidata(entry.id, entry.toJSON());
@@ -63,26 +67,10 @@ class ElementPicker {
         return entry;
     }
 
-    private async giveFeedback() {
-        if (this.currentTabId) return;
-
-        console.warn("No current tab ID found.");
-
-        const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
-        const tab = tabs.at(0);
-        if (!tab?.id) {
-            console.warn("No active tab found.");
-            return null;
-        }
-        this.currentTabId = tab.id;
-    }
-
     private async getPickerElement(tabId: number): Promise<PickedElementData | null> {
-        this.currentTabId = tabId;
-
         await chrome.tabs.sendMessage(tabId, { action: "startPicking" });
 
-        return new Promise<PickedElementData | null>((resolve) => pendingPicks.set(tabId, resolve));
+        return waitForPick(tabId);
     }
 }
 

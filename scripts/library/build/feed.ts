@@ -1,6 +1,7 @@
 import type { Hermidata, Settings } from "../../shared/types";
 import { HermidataModel } from "../../shared/utils/HermidataSelector";
 import { openLink } from "../../shared/utils/StringOutput";
+import { logConsoleError } from "../../shared/utils/ErrorMessage";
 import { LibraryBuilder } from "../build";
 
 export class feed extends LibraryBuilder {
@@ -8,19 +9,24 @@ export class feed extends LibraryBuilder {
     private readonly AllHermidataContainer: HTMLDivElement | null = document.querySelector('#library-entries-container');
 
     public viewMode: 'grid' | 'list' = 'list';
+
+    /** Loads a cover once its entry comes near the screen: the page shows its entries without waiting on every image */
+    private readonly coverObserver = new IntersectionObserver(entries => this.loadCoversInView(entries), { rootMargin: '600px 0px' });
+
+    /** The entry each cover still waiting for the observer belongs to */
+    private readonly pendingCovers = new Map<HTMLImageElement, HermidataModel>();
     
     constructor(allHermidata: Record<string, Hermidata>, settings: Settings) {
         super(allHermidata, settings);
     }
 
 
-    public async build(): Promise<void> {
-        await this.buildFeedAll();
-        return Promise.resolve();
+    public build(): void {
+        this.buildFeedAll();
     }
     /** Rebuild every entry from the current data */
-    public async reload(): Promise<void> {
-        await this.buildFeedAll();
+    public reload(): void {
+        this.buildFeedAll();
     }
 
     public setGridViewMode(newViewMode: 'grid' | 'list'): void {
@@ -44,21 +50,31 @@ export class feed extends LibraryBuilder {
         document.body.dataset.listMode = this.viewMode === 'list' ? 'true' : 'false';
     }
 
-    private async buildFeedAll() {
-        // get all entries that are filtered
-        const allEntries = this.AllHermidata;
+    private buildFeedAll() {
+        // the old entries are gone: stop waiting on their covers
+        this.coverObserver.disconnect();
+        this.pendingCovers.clear();
 
         const docFragment = document.createDocumentFragment();
 
-        for (const entry of Object.values(allEntries)) {
-            const build = await this.buildEntry(new HermidataModel(entry))
-            docFragment.appendChild(build);
+        for (const entry of Object.values(this.AllHermidata)) {
+            const built = this.tryBuildEntry(entry);
+            if (built) docFragment.appendChild(built);
         }
 
         this.AllHermidataContainer?.replaceChildren(docFragment);
 
     }
-    private async buildEntry(entry: HermidataModel): Promise<HTMLDivElement> {
+    /** One broken item is left out instead of stopping the whole library from showing */
+    private tryBuildEntry(entry: Hermidata): HTMLDivElement | null {
+        try {
+            return this.buildEntry(new HermidataModel(entry));
+        } catch (error) {
+            logConsoleError(`[Library] Left out an item that could not be shown: ${entry?.id}`, error);
+            return null;
+        }
+    }
+    private buildEntry(entry: HermidataModel): HTMLDivElement {
         // item container
         const container = this.buildEntryContainer(entry);
         
@@ -66,7 +82,7 @@ export class feed extends LibraryBuilder {
         const site = this.buildSite(entry);
 
         // image
-        const img = await this.buildImage(entry);
+        const img = this.buildImage(entry);
         
         // novel Type
         const novelType = this.buildNovelType(entry);
@@ -97,67 +113,53 @@ export class feed extends LibraryBuilder {
         container.ariaHidden = 'false';
 
         // the selection checkbox is revealed on hover / focus by CSS ( library/feed.css )
-        container.addEventListener('click', () => openLink('./Overview.html#/id/' + entry.id, 'sameTab'));
+        // ctrl / cmd / shift and the middle button open the item elsewhere, like they do on a link
+        const open = (e: MouseEvent) => openLink(overviewPath(entry.id), clickLocation(e));
+        container.addEventListener('click', open);
+        container.addEventListener('auxclick', (e) => { if (e.button === 1) void open(e); });
 
         return container;
     }
-    private async buildImage(entry: HermidataModel): Promise<HTMLImageElement> {
+    private buildImage(entry: HermidataModel): HTMLImageElement {
         const img = document.createElement('img');
 
         img.className = "hermidata-item-image"
         img.sizes = "150x190";
         img.alt = `${entry.title} Image`;
-        
-        const url = await entry.getDisplayImageUrl();
-        
-        await this.loadImage(img, url);
-        
-        img.loading = "lazy";
 
-        this.calculateImageRatio(img);
+        // the cover itself loads once the entry is near the screen ( filtered out entries are not shown, so they wait )
+        this.pendingCovers.set(img, entry);
+        this.coverObserver.observe(img);
 
         return img;
     }
-    private loadImage(img: HTMLImageElement, src: string, timeoutMs = 500): Promise<void> {
-        return new Promise((resolve) => {
-            let settled = false;
+    private loadCoversInView(entries: IntersectionObserverEntry[]): void {
+        for (const { target, isIntersecting } of entries) {
+            if (!isIntersecting) continue;
+            const img = target as HTMLImageElement;
+            const entry = this.pendingCovers.get(img);
+            this.coverObserver.unobserve(img);
+            this.pendingCovers.delete(img);
+            if (entry) void this.loadCover(img, entry);
+        }
+    }
+    private async loadCover(img: HTMLImageElement, entry: HermidataModel): Promise<void> {
+        img.addEventListener('load', () => this.calculateImageRatio(img), { once: true });
+        img.addEventListener('error', () => {
+            console.warn('Image failed to load:', img.src);
+            this.calculateImageRatio(img);
+        }, { once: true });
 
-            const settle = () => {
-                if (settled) return;
-                settled = true;
-                clearTimeout(timer);
-                img.removeEventListener('load', onLoad);
-                img.removeEventListener('error', onError);
-                resolve();
-            };
-
-            const onLoad = () => settle();
-            const onError = () => {
-                console.warn('Image failed to load:', src);
-                settle();
-            };
-
-            // attach listeners BEFORE setting src, so a fast/cached load can't slip past them
-            img.addEventListener('load', onLoad);
-            img.addEventListener('error', onError);
-
-            const timer = setTimeout(() => {
-                console.warn('Image load timed out:', src);
-                settle();
-            }, timeoutMs);
-
-            img.src = src;
-
-            // some browsers mark `complete` synchronously for cached images right after assignment
-            if (img.complete) settle();
-        });
+        img.src = await entry.getDisplayImageUrl();
     }
     private buildTitle(entry: Hermidata): HTMLAnchorElement {
-        // a real link: focusable, announced as a link and opened with Enter. The entry click handler does the navigation.
+        // a real link: focusable, announced as a link, opened with Enter and by the browser itself
+        // ( a new tab on ctrl / middle click ). The entry's own click handler stays out of it.
         const title = document.createElement('a');
         title.className = "hermidata-item-title";
-        title.href = './Overview.html#/id/' + entry.id;
-        title.addEventListener('click', (e) => e.preventDefault());
+        title.href = overviewPath(entry.id);
+        title.addEventListener('click', (e) => e.stopPropagation());
+        title.addEventListener('auxclick', (e) => e.stopPropagation());
 
         title.textContent = entry.title;
 
@@ -188,10 +190,8 @@ export class feed extends LibraryBuilder {
     private buildDate(entry: HermidataModel): HTMLDivElement {
         const date = document.createElement('div');
         date.className = "hermidata-item-date";
-        const latestFeed = HermidataModel.GetLatestRssFeed(entry.rss, "lastFetched");
-        const timeUsing = latestFeed?.lastFetched ? new Date(latestFeed.lastFetched).toISOString() : new Date(entry.meta.updated).toISOString();
-        const dateText = this.getTimeAgo(timeUsing);
-        date.textContent = dateText;
+        const lastActivity = lastActivityIso(entry);
+        date.textContent = lastActivity ? this.getTimeAgo(lastActivity) : 'Unknown date';
 
         return date;
     }
@@ -295,4 +295,23 @@ export class feed extends LibraryBuilder {
 
         return checkboxContainer;
     }
+}
+
+function overviewPath(id: string): string {
+    return './Overview.html#/id/' + id;
+}
+
+/** Where a click opens a link: the same keys and button a browser uses for links */
+export function clickLocation(e: Pick<MouseEvent, 'button' | 'ctrlKey' | 'metaKey' | 'shiftKey'>): 'newTab' | 'newWindow' | 'sameTab' {
+    if (e.shiftKey) return 'newWindow';
+    return e.button === 1 || e.ctrlKey || e.metaKey ? 'newTab' : 'sameTab';
+}
+
+/** When the item last changed: its newest feed fetch, else its own update; null when neither is a date */
+export function lastActivityIso(entry: HermidataModel): string | null {
+    const latestFeed = HermidataModel.GetLatestRssFeed(entry.rss, "lastFetched");
+    const date = [latestFeed?.lastFetched, entry.meta?.updated]
+        .map(value => value ? new Date(value) : null)
+        .find(candidate => candidate && !Number.isNaN(candidate.getTime()));
+    return date?.toISOString() ?? null;
 }

@@ -2,7 +2,7 @@ import { detectAltTitleNeeded, PastHermidata } from "../popup/core/Past";
 import { appendAltTitle, makeHermidata } from "../popup/core/save";
 import { customConfirm } from "../popup/frontend/confirm";
 import { ext } from "../shared/utils/BrowserCompat";
-import { findAllByTitleOrAlt, getChapterFromTitle, generateRssFeedId, generateHermidataHash, TrimTitle } from "../shared/utils/StringOutput";
+import { findAllByTitleOrAlt, generateRssFeedId, generateHermidataHash, TrimTitle } from "../shared/utils/StringOutput";
 import { AmbiguousItemError } from "../shared/utils/dedicatedErrors";
 import { type RawFeed, type AltCheck, type Hermidata, type AnyNovelType, type Feed } from "../shared/types/index";
 import { getAllRawFeeds, getHermidataViaKey, saveHermidata } from "../shared/db/Storage";

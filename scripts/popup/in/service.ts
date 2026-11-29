@@ -1,4 +1,4 @@
-import type { CurrentTab, Settings, OnlyPlainHermidata } from "../../shared/types";
+import type { CurrentTab, Settings, OnlyPlainHermidata, SaveTargetOptions } from "../../shared/types";
 
 import { ext } from "../../shared/utils/BrowserCompat";
 import { HermidataModel } from "../../shared/utils/HermidataSelector";
@@ -6,14 +6,9 @@ import { getChapterFromTitle } from "../../shared/utils/StringOutput";
 
 import { createSeparateItem, getPagePosition, updateChapterProgress } from "../core/save";
 import { PastHermidata, type PastHermidataPromptOptions } from "../core/Past";
-import { AmbiguousItemError, NoPastFoundError, SaveFailedError, UnsureMatchError } from "../../shared/utils/dedicatedErrors";
+import { AmbiguousItemError, NoPastFoundError, PartialSaveError, SaveFailedError, UnsureMatchError } from "../../shared/utils/dedicatedErrors";
 import { getMatchConfidence } from "../core/ItemResolver";
 
-
-type SaveTargetOptions = {
-    allowedSendSHeet: boolean;
-    allowedSendBookmark: boolean;
-}
 
 type SaveTargetExecutor = ( data: OnlyPlainHermidata, args: SaveTargetOptions ) => Promise<boolean | { success: false; errors: string[] }>;
 
@@ -34,6 +29,7 @@ export class HermidataService {
         this.pastPrompts = pastPrompts;
     }
 
+    /** Stores the progress, then sends it to the save targets; throws PartialSaveError when only a target failed */
     public async saveHermidata(hermidata: HermidataModel): Promise<boolean> {
         this.hermidata = hermidata;
 
@@ -45,10 +41,11 @@ export class HermidataService {
         const allowedSendBookmark = this.settings.ExtensionBehaviour.SaveTarget.BrowserBookmark;
 
         const savedInStorage = await updateChapterProgress(this.hermidata, this.pastPrompts);
-        const saved = await this.saveBookmarkOrAndSheet({allowedSendBookmark, allowedSendSHeet});
+        const failedTargets = await this.saveBookmarkOrAndSheet({allowedSendBookmark, allowedSendSHeet});
 
-        return savedInStorage && saved;
-
+        if (failedTargets.length === 0) return savedInStorage;
+        if (savedInStorage) throw new PartialSaveError(failedTargets);
+        throw new Error(failedTargets.join('\n'));
     }
 
     /** Saves the page as a new item next to a same-titled one, instead of updating that one */
@@ -95,7 +92,6 @@ export class HermidataService {
         const url = this.hermidata.GetUrl();
         if (!url) return
         const currentUrlSource = new URL(url).hostname.replace(/^www\./, "");
-        const savedUrlSource = new URL(this.hermidata.GetUrl()).hostname.replace(/^www\./, "");
         const possibleRSSSource = this.hermidata.GetLatestRssFeed()?.domain;
         const altSources = this.hermidata.meta.altSources;
 
@@ -103,12 +99,9 @@ export class HermidataService {
         if (!altSources.includes(currentUrlSource)) this.hermidata.meta.altSources.push(currentUrlSource);
         // check if RSS source is different / isn't saved in alt sources
         if (possibleRSSSource && !altSources.includes(possibleRSSSource)) this.hermidata.meta.altSources.push(possibleRSSSource);
-        // check if current url source is different from saved url source
         // NOTE: hermidata.source is the latest source used NOT the first used
         // NOTE: first used is the first item in altSources
-        if (currentUrlSource !== savedUrlSource) this.hermidata.source = currentUrlSource;
-
-        if (this.hermidata.source.trim() === undefined || this.hermidata.source === '') this.hermidata.source = currentUrlSource;
+        if (!this.hermidata.source.trim()) this.hermidata.source = currentUrlSource;
 
         // remove duplicates & empty entries
         this.hermidata.meta.altSources = Array.from( new Set(this.hermidata.meta.altSources) ).filter(Boolean);
@@ -117,23 +110,25 @@ export class HermidataService {
         if (!this.hermidata) return
         // if history is undefined
         if (this.hermidata.GetHistory() === undefined) this.hermidata.SetHistory([]);
+        // only unique chapters in history, so saving again ( e.g. after a failed target ) adds nothing
+        const chapter = this.hermidata.GetChapter();
+        if (this.hermidata.GetHistory().some(entry => entry.chapter === chapter)) return;
         // max 20 entries in history
-        if (this.hermidata.GetHistory()?.length >= 20) this.hermidata.ShiftHistory();
+        if (this.hermidata.GetHistory().length >= 20) this.hermidata.ShiftHistory();
 
-        this.hermidata.PushHistory(this.hermidata.GetChapter(), new Date().toISOString());
-        // only unique entries in history
-        this.hermidata.SetHistory(Array.from( new Set(this.hermidata.GetHistory())));
+        this.hermidata.PushHistory(chapter, new Date().toISOString());
     }
-    private async saveBookmarkOrAndSheet(allowed: {allowedSendBookmark: boolean, allowedSendSHeet: boolean }): Promise<boolean> {
+    /** The targets that failed, each as a message; empty when all saved */
+    private async saveBookmarkOrAndSheet(allowed: {allowedSendBookmark: boolean, allowedSendSHeet: boolean }): Promise<string[]> {
         if (!this.hermidata) throw new Error("Hermidata not initialized.");
         const saved = await this.executeSaveTargets(this.hermidata.toJSON(), {
             allowedSendSHeet: allowed.allowedSendSHeet,
             allowedSendBookmark: allowed.allowedSendBookmark
         });
-        if (saved === true) return true;
+        if (saved === true) return [];
 
         const errors = typeof saved === 'object' && saved !== null ? saved.errors : [];
-        throw new Error(errors.length ? errors.join('\n') : "Could not save to the selected targets.");
+        return errors.length ? errors : ["Could not save to the selected targets."];
     }
     private async setScrollPosition() {
         if (!this.hermidata) throw new Error("Hermidata not initialized.");

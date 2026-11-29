@@ -1,6 +1,7 @@
 
 import { defaultSettings } from "../../shared/constants";
 import { type Hermidata, type Settings } from "../../shared/types";
+import { ErrorMessage } from "../../shared/utils/ErrorMessage";
 import { getElement } from "../../shared/utils/Selection";
 import { Build } from "../build";
 
@@ -272,7 +273,7 @@ export class TagManagement extends Build {
         await this.changeTagOnItems(toBeRemovedTag, tags => tags.map(t => t === toBeRemovedTag ? trueTag : t));
         await this.ResetLocalFilters();
     }
-    /** Rewrites the tags of every item that has `tag`, and saves those items in one go ( stamped, so sync carries it ) */
+    /** Rewrites the tags of every item that has `tag`, and saves those items in one go ( stamped, so sync carries it ). A failed save is shown */
     private async changeTagOnItems(tag: string, change: (tags: string[]) => string[]): Promise<void> {
         const changed: Hermidata[] = [];
         for (const hermidata of Object.values(await this.db.getAllHermidata())) {
@@ -280,6 +281,10 @@ export class TagManagement extends Build {
             hermidata.meta.tags = change(hermidata.meta.tags);
             changed.push(hermidata);
         }
-        await this.db.saveAllHermidata(changed);
+        try {
+            await this.db.saveAllHermidata(changed);
+        } catch (error) {
+            new ErrorMessage(`Could not save the tag change on ${changed.length} item${changed.length === 1 ? '' : 's'}.`, undefined, { details: [error] }).sendMessage();
+        }
     }
 }

@@ -1,4 +1,4 @@
-import { ext } from "../../shared/utils/BrowserCompat";
+import { browserApi, ext } from "../../shared/utils/BrowserCompat";
 import type { AnyNovelType, AnyReadStatus, Hermidata, RawFeed } from "../../shared/types";
 import type { quickBackup, Settings } from "../../shared/types/settings"
 import { getElement } from "../../shared/utils/Selection";
@@ -8,9 +8,8 @@ import { AutoSetAllHermidata } from "../../shared/utils/AutoSetAllHermidata";
 import { levenshteinDistance } from "../../popup/core/Past";
 import { generateHermidataHash, normalizeTag, TrimTitle } from "../../shared/utils/StringOutput";
 import { HermidataModel } from "../../shared/utils/HermidataSelector";
-import { ErrorMessage } from "../../shared/utils/ErrorMessage";
-
-declare const browser: typeof chrome | undefined;
+import { ErrorMessage, Message } from "../../shared/utils/ErrorMessage";
+import { ImportError, importResultText, parseHermidataImport, parseSettingsImport } from "../../shared/utils/ImportChecks";
 
 export class ImportsAndExports extends Build {
 
@@ -36,6 +35,25 @@ export class ImportsAndExports extends Build {
         this.devMode = devMode;
     }
 
+    /** The picked file; the input is cleared, so picking the same file again fires a new change */
+    private takeFile(event: Event): File | undefined {
+        const input = event.target as HTMLInputElement;
+        const file = input.files?.[0];
+        input.value = "";
+        return file;
+    }
+    /** An ImportError says what is wrong with the file; anything else gets the general message */
+    private reportImportError(message: string, error: unknown): void {
+        new ErrorMessage(error instanceof ImportError ? error.message : message, undefined, {
+            consoleLevel: "error",
+            details: [error]
+        }).sendMessage();
+    }
+    /** Stores the new items only: an item already in the library keeps its progress and markers */
+    private async importItems(items: Record<string, Hermidata>, source: string): Promise<void> {
+        const skipped = await this.saveAllHermidatas(items);
+        new Message(importResultText(Object.keys(items).length - skipped, skipped, source)).sendMessage();
+    }
     private reportFileReadError(fileDescription: string, error: DOMException | null): void {
         new ErrorMessage(`Could not read the selected ${fileDescription}.`, undefined, {
             consoleLevel: "error",
@@ -99,21 +117,15 @@ export class ImportsAndExports extends Build {
                 this.positionGhostText(rule);
             }
         });
-        // pressing tab on custom rule input autocompletes the ghost text
-        this.massImportFromBookmarkFolder?.addEventListener('keydown', async (e) => {
-            if (e.key === 'Tab') {
-                e.preventDefault();
-                this.setGhostTextForCustomRule();
-            } else if (e.key === 'Enter') {
-                e.preventDefault();
-                this.setGhostTextForCustomRule();
-            } else if (e.key === 'Escape') {
+        // Tab, Enter or → ( at the end of the text ) take the ghost text; without one the key does what it always does
+        this.massImportFromBookmarkFolder?.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
                 this.massImportFromBookmarkFolderSuggestion = null;
                 this.massImportFromBookmarkFolderGhostText!.textContent = '';
-            } else if (e.key === 'ArrowRight') {
-                e.preventDefault();
-                this.setGhostTextForCustomRule();
+                return;
             }
+            const takesSuggestion = e.key === 'Tab' || e.key === 'Enter' || (e.key === 'ArrowRight' && this.isCaretAtEnd());
+            if (takesSuggestion && this.setGhostTextForCustomRule()) e.preventDefault();
         });
 
         if (this.devMode) {
@@ -207,15 +219,21 @@ export class ImportsAndExports extends Build {
         // Return rule + first directory after it
         return normalizedRule + firstSegment + '/';
     }
-    private setGhostTextForCustomRule() {
-        if (!this.massImportFromBookmarkFolderSuggestion) return;
+    private isCaretAtEnd(): boolean {
+        const input = this.massImportFromBookmarkFolder;
+        return !!input && input.selectionStart === input.value.length;
+    }
+    /** @returns whether a suggestion was taken */
+    private setGhostTextForCustomRule(): boolean {
+        if (!this.massImportFromBookmarkFolderSuggestion) return false;
         const rule = this.massImportFromBookmarkFolder?.value.trim();
         const ghostText = this.massImportFromBookmarkFolderGhostText;
-        if (!rule || !ghostText) return;
+        if (!rule || !ghostText) return false;
         this.massImportFromBookmarkFolderGhostText.textContent = "";
         this.massImportFromBookmarkFolder!.value = this.massImportFromBookmarkFolderSuggestion;
         this.massImportFromBookmarkFolderSuggestion = null;
         this.updateBookmarkImportState();
+        return true;
     }
     private positionGhostText(value: string) {
         const input = this.massImportFromBookmarkFolder;
@@ -255,22 +273,15 @@ export class ImportsAndExports extends Build {
         URL.revokeObjectURL(url);
     }
     private async importSettings(event: Event) {
-        const target = event.target as HTMLInputElement;
-        const file = target.files?.[0];
+        const file = this.takeFile(event);
         if (!file) return
         try {
-            const importedData = await new Blob([file]).text();
-            
-            const existingData = await this.db.getSettings();
-            const mergedData: Settings = { ...existingData, ...JSON.parse(importedData) };
-            await this.db.setSettings(mergedData);
+            const imported = parseSettingsImport(JSON.parse(await file.text()), await this.db.getSettings());
+            await this.db.setSettings(imported);
 
-            alert("Settings imported successfully!");
+            new Message("Settings imported. Settings the file does not have were kept as they are.").sendMessage();
         } catch (err) {
-            new ErrorMessage("Could not import settings. Check the selected file and try again.", undefined, {
-                consoleLevel: "error",
-                details: ["Settings import failed", err]
-            }).sendMessage();
+            this.reportImportError("Could not import settings. Check the selected file and try again.", err);
         }
     };
 
@@ -298,40 +309,23 @@ export class ImportsAndExports extends Build {
     }
 
     private async importHermidata(event: Event) {
-        const target = event.target as HTMLInputElement;
-        const file = target?.files?.[0];
+        const file = this.takeFile(event);
         if (!file) return;
 
         const reader = new FileReader();
         reader.onerror = () => this.reportFileReadError("Hermidata file", reader.error);
         reader.onload = async (e) => {
             try {
-                const target = e.target ?? null;
-                const importedData: Record<string, Hermidata> = JSON.parse(target?.result as string);
-
-                // Get existing storage
-                const existingData =  await this.db.getAllHermidata();
-
-                // Merge
-                const mergedDataRecord = { ...existingData, ...importedData };
-
-                // Save merged result
-                await this.db.setAllHermidata(Object.values(mergedDataRecord));
-
-                console.log("Hermidata import + merge complete!");
+                await this.importItems(parseHermidataImport(JSON.parse(e.target?.result as string)), "the file");
             } catch (error) {
-                new ErrorMessage("Could not import Hermidata data.", undefined, {
-                    consoleLevel: "error",
-                    details: ["Hermidata import failed", error]
-                }).sendMessage();
+                this.reportImportError("Could not import Hermidata data.", error);
             }
         };
         reader.readAsText(file);
     }
 
     private async importRSSBtn(event: Event) {
-        const target = event.target as HTMLInputElement;
-        const file = target?.files?.[0];
+        const file = this.takeFile(event);
         if (!file) return;
 
         const reader = new FileReader();
@@ -343,9 +337,10 @@ export class ImportsAndExports extends Build {
                 const importedData: Record<string, RawFeed> | RawFeed[] = JSON.parse(target?.result as string);
 
                 // feeds are stored by url, so saving the imported ones replaces a stored feed with the same url and keeps the rest
-                await this.db.setAllRawFeeds(Object.values(importedData));
+                const feeds = Object.values(importedData);
+                await this.db.setAllRawFeeds(feeds);
 
-                console.log("Hermidata import + merge complete!");
+                new Message(`Imported ${feeds.length} RSS feed${feeds.length === 1 ? "" : "s"}. A stored feed with the same address was replaced; the others were kept.`).sendMessage();
             } catch (error) {
                 new ErrorMessage("Could not import RSS feeds.", undefined, {
                     consoleLevel: "error",
@@ -404,8 +399,7 @@ export class ImportsAndExports extends Build {
     }
 
     private async importFolderMapping(event: Event) {
-        const target = event.target as HTMLInputElement;
-        const file = target?.files?.[0];
+        const file = this.takeFile(event);
         if (!file) return;
 
         const reader = new FileReader();
@@ -426,7 +420,7 @@ export class ImportsAndExports extends Build {
                 // Save merged result
                 await this.db.setSettings( mergedSettings );
 
-                console.log("FolderMapping import + merge complete!");
+                new Message("Folder mapping imported. Parts of it the file does not have were kept as they are.").sendMessage();
             } catch (error) {
                 new ErrorMessage("Could not import folder mappings.", undefined, {
                     consoleLevel: "error",
@@ -466,7 +460,7 @@ export class ImportsAndExports extends Build {
     private async deleteSyncData() {
         try {
             await ext.storage.sync.clear();
-            console.log("SyncData deleted!");
+            new Message("Sync data deleted.").sendMessage();
         } catch (error) {
             new ErrorMessage("Could not delete sync data.", undefined, {
                 consoleLevel: "error",
@@ -476,8 +470,7 @@ export class ImportsAndExports extends Build {
     }
     // import sync
     private async importSyncData(event: Event) {
-        const target = event.target as HTMLInputElement;
-        const file = target?.files?.[0];
+        const file = this.takeFile(event);
         if (!file) return;
 
         const reader = new FileReader();
@@ -496,7 +489,7 @@ export class ImportsAndExports extends Build {
                 // Save merged result
                 await ext.storage.sync.set(mergedDataObject);
 
-                console.log("FolderMapping import + merge complete!");
+                new Message("Sync data imported. Keys the file does not have were kept as they are.").sendMessage();
             } catch (error) {
                 new ErrorMessage("Could not import sync data.", undefined, {
                     consoleLevel: "error",
@@ -543,32 +536,20 @@ export class ImportsAndExports extends Build {
         }
     }
     private async importFromMAL(event: Event) {
-        const target = event.target as HTMLInputElement;
-        const file = target?.files?.[0];
+        const file = this.takeFile(event);
         if (!file) return;
 
         const reader = new FileReader();
         reader.onerror = () => this.reportFileReadError("MyAnimeList file", reader.error);
         reader.onload = async (e) => {
             try {
-                const target = e.target ?? null;
-                const importedData = this.makeHermidataFromMAL(target?.result as string);
-                
-                // Get existing storage
-                const existingData = await this.db.getAllHermidata();
-
-                // Merge
-                const mergedDataRecord = { ...existingData, ...importedData };
-
-                // Save merged result
-                await this.db.setAllHermidata(Object.values(mergedDataRecord));
-
-                console.log("Hermidata import + merge complete!");
+                const importedData = this.makeHermidataFromMAL(e.target?.result as string);
+                if (Object.keys(importedData).length === 0) {
+                    throw new ImportError("No manga were found in this file. Choose a MyAnimeList manga list export (.xml).");
+                }
+                await this.importItems(importedData, "the MyAnimeList file");
             } catch (error) {
-                new ErrorMessage("Could not import MyAnimeList data.", undefined, {
-                    consoleLevel: "error",
-                    details: ["MyAnimeList import failed", error]
-                }).sendMessage();
+                this.reportImportError("Could not import MyAnimeList data.", error);
             }
         };
         reader.readAsText(file);
@@ -864,8 +845,13 @@ export class ImportsAndExports extends Build {
         return item;
     }
     private async massImportFromBookmarkFolderSaveAllBtnClick() {
-
-        const skipped = await this.finalizeAllHermidatas(this.finalAllHermidatas);
+        let skipped: number;
+        try {
+            skipped = await this.finalizeAllHermidatas(this.finalAllHermidatas);
+        } catch (error) {
+            this.reportImportError("Could not save the bookmarks to import. They are still listed, so you can try again.", error);
+            return;
+        }
         this.massImportFromBookmarkFolderCheckContainer!.innerHTML = '';
         this.updateBookmarkImportState();
         this.temporaryStatus(skipped ? `Done. ${skipped} already in your library, so not imported.` : 'Done', this.massImportFromBookmarkFolderStatus);
@@ -884,7 +870,7 @@ export class ImportsAndExports extends Build {
         return this.saveAllHermidatas(hermidatas);
     }
     private getBrowserRoot() {
-        const BrowserRoot = browser !== undefined && navigator.userAgent.includes("Firefox") ? "Bookmarks Menu" : "Bookmarks";
+        const BrowserRoot = browserApi !== undefined && navigator.userAgent.includes("Firefox") ? "Bookmarks Menu" : "Bookmarks";
         return BrowserRoot;
     }
 

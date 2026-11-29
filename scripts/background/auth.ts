@@ -5,7 +5,8 @@ type BackgroundStorageItems = {
     googleTokenExpiry: number;
 }
 
-
+/** The sign-in in progress: callers that find no valid token while it runs wait on it instead of opening their own window */
+let pendingSignIn: Promise<string> | null = null;
 
 export async function getToken(): Promise<string> {
     const items: BackgroundStorageItems = await ext.storage.local.get(["googleAccessToken", "googleTokenExpiry"]);
@@ -14,7 +15,16 @@ export async function getToken(): Promise<string> {
     // Token is still valid
     if (items.googleAccessToken && items.googleTokenExpiry > now) return items.googleAccessToken;
 
+    pendingSignIn ??= signIn().finally(() => { pendingSignIn = null; });
+    return pendingSignIn;
+}
 
+/** Forgets a token Google rejected ( revoked ), so the next getToken signs in again instead of reusing it until it expires */
+export async function clearToken(): Promise<void> {
+    await ext.storage.local.remove(["googleAccessToken", "googleTokenExpiry"]);
+}
+
+function signIn(): Promise<string> {
     const clientId = '10068474315-qegara9du372dg55gv3tur6keuegke4n.apps.googleusercontent.com';
     const redirectUri = ext.identity.getRedirectURL();
     const scope = 'https://www.googleapis.com/auth/spreadsheets';

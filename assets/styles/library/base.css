@@ -252,14 +252,9 @@ select:disabled {
     cursor: not-allowed;
 }
 
-option:disabled,
-.option-excluded {
+option:disabled {
     background: var(--bg);
     color: var(--text-muted);
-}
-
-.option-included {
-    color: var(--text);
 }
 
 hr {

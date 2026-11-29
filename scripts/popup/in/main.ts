@@ -1,27 +1,31 @@
 import { ErrorMessage, logConsoleError, WarningMessage } from "../../shared/utils/ErrorMessage";
 
 import { ext } from '../../shared/utils/BrowserCompat';
-import { getChapterFromTitle, generateHermidataHash } from '../../shared/utils/StringOutput';
+import { generateHermidataHash } from '../../shared/utils/StringOutput';
 import { type AnyNovelStatus, type AnyNovelType, type AnyReadStatus, type CurrentTab, type Hermidata, type Settings } from '../../shared/types/index';
 import { getElement, setElement } from '../../shared/utils/Selection';
 import { PastHermidata } from '../core/Past';
 import { RSS } from '../../rss/main';
 import { dbAccess } from '../../shared/db/Storage';
-import { checkSyncQuota } from '../../shared/sync/sync.engine';
+import { checkSyncQuota } from '../../shared/sync/syncQuota';
 import { TagsSystem } from '../core/Tags';
 import { HermidataMigration } from '../../shared/migration/Hermidata';
 import { BookmarkController } from '../core/Bookmark';
 import { HermidataModel } from '../../shared/utils/HermidataSelector';
 import { customConfirm } from '../frontend/confirm';
 import { chooseItem } from '../frontend/itemChooser';
-import { linkAsAdaptation } from '../core/save';
+import { linkAsSameStory } from '../core/save';
 import { getSeparateProminence } from '../core/separateProminence';
 import { HermidataService } from "./service";
+import { getCurrentTabInfo } from "../core/currentTab";
+import { PartialSaveError } from "../../shared/utils/dedicatedErrors";
 import { shortcutEventListener } from "../core/shortcuts";
 import { initTheme } from "../../shared/utils/Theme";
+import { setClassicLoading } from "../frontend/classicLoading";
+import { setSubscribableHint } from "../frontend/subscribableHint";
 
 void initTheme();
-
+setClassicLoading(true);
 
 const stateConfig = {
     new: {
@@ -42,11 +46,24 @@ const stateConfig = {
 };
 
 document.addEventListener('DOMContentLoaded', async () => {
-    const { Hermidata, past } = await startupPromise;
-    // initialize the controller class
-    const controller = new HermidataController(Hermidata, past);
-    // initialize the controller
-    await controller.init();
+    let controller: HermidataController;
+    try {
+        const { Hermidata, past } = await startupPromise;
+        // initialize the controller class
+        controller = new HermidataController(Hermidata, past);
+        // initialize the controller
+        await controller.init();
+    } catch (error) {
+        // nothing was loaded: leave the form empty rather than loading forever
+        setClassicLoading(false);
+        new ErrorMessage("Could not load the details of this page.", undefined, {
+            consoleLevel: 'error',
+            details: [error]
+        }).sendMessage();
+        return;
+    }
+
+    void controller.showSubscribableHint();
 
     // After popup init — start quietly in the background
     await controller.RSS?.preloadRSS().catch(error => {
@@ -105,7 +122,8 @@ class HermidataController {
         console.timeEnd('[POPUP] init: get-settings');
 
         this.populateUI(settings);
-        
+        setClassicLoading(false);
+
         this.bindEvents();
 
         // initialize RSS mode
@@ -121,6 +139,20 @@ class HermidataController {
         // log a table of all potential duplicates
         // set it up in the background
         setTimeout(() => this.checkForDuplicates(), 0);
+    }
+    /** Hints on the RSS button that this page can be subscribed to, so RSS mode need not be opened to find out */
+    public async showSubscribableHint(): Promise<void> {
+        try {
+            const isSubscribable = await this.RSS?.hasSubscribableFeed() ?? false;
+            setSubscribableHint(isSubscribable);
+        } catch (error) {
+            // the hint is optional: no need to bother the user
+            new ErrorMessage("Could not check whether this page can be subscribed to.", undefined, {
+                notifyUser: false,
+                consoleLevel: 'error',
+                details: [error]
+            }).sendMessage();
+        }
     }
     private async openRSSIfSetInsideSession(): Promise<void> {
         const { popupMode } = await ext.storage.session.get<{ popupMode: 'rss' | 'classic' }>('popupMode');
@@ -153,21 +185,6 @@ class HermidataController {
     }
 
     
-    static async getCurrentTabInfo(): Promise<CurrentTab> {
-        // Get active tab info
-        return new Promise<CurrentTab>((resolve, reject) => {
-            ext.tabs.query({ active: true, currentWindow: true }, (tabs) => {
-                const tab = tabs[0];
-                if (!tab.title || !tab.url) reject(new Error(ext.runtime.lastError?.message)); 
-                const currentTab: CurrentTab = {
-                    currentChapter: getChapterFromTitle(tab.title, tab.url!) || 0,
-                    pageTitle: tab.title || "Untitled Page",
-                    url: tab.url || "NO URL FOUND"
-                };
-                resolve(currentTab);
-            });
-        });
-    }
     private populateSelect(options: AnyNovelStatus[] | AnyReadStatus[] | AnyNovelType[], selectEl: string) {
         const folderSelect = getElement(selectEl);
 
@@ -297,10 +314,6 @@ class HermidataController {
             const hasMergedNovelType = await this.updateNovelType();
             if (!hasMergedNovelType) return;
 
-            // migrate if duplicate
-            const hasMigrated = await this.migrateIfDuplicate();
-            if (hasMigrated) console.info('migration plan activated');
-
             const settings = await db.getSettings();
             
             // update settings ( add new tags if new added in UI )
@@ -313,10 +326,7 @@ class HermidataController {
                 setTimeout(() => window.close(), 400);
             }
         } catch (error) {
-            new ErrorMessage("Could not save this item.", undefined, {
-                consoleLevel: 'error',
-                details: [error]
-            }).sendMessage();
+            reportSaveError(error, "Could not save this item.");
         } finally {
             if (!closeAfterSave) {
                 this.isSaving = false;
@@ -366,16 +376,16 @@ class HermidataController {
                 { accept: "Save as new", reject: "Cancel" }
             )) return;
 
-            // a different type of the same title is most likely an adaptation ( novel <-> manga )
+            // a different type of the same title is most likely the same story in another medium ( novel <-> manga )
             const link = original !== null && original.novelType !== page.novelType && await customConfirm(
-                `Link "${page.title}" (${page.novelType}) and "${original.title}" (${original.novelType}) as adaptations of each other?`,
+                `Link "${page.title}" (${page.novelType}) and "${original.title}" (${original.novelType}) as the same story?`,
                 { accept: "Link", reject: "Don't link" }
             );
 
             await this.updateSettings(await db.getSettings());
             const saved = await this.service.saveAsSeparateItem(page);
 
-            if (saved && link && original) await linkAsAdaptation(original.id, page.id).catch(error => new ErrorMessage("Saved the new item, but could not link it to the existing one.", undefined, {
+            if (saved && link && original) await linkAsSameStory(original.id, page.id).catch(error => new ErrorMessage("Saved the new item, but could not link it to the existing one.", undefined, {
                 consoleLevel: 'error',
                 details: [error]
             }).sendMessage());
@@ -385,10 +395,7 @@ class HermidataController {
                 setTimeout(() => window.close(), 400);
             }
         } catch (error) {
-            new ErrorMessage("Could not save this page as a separate item.", undefined, {
-                consoleLevel: 'error',
-                details: [error]
-            }).sendMessage();
+            reportSaveError(error, "Could not save this page as a separate item.");
         } finally {
             if (!closeAfterSave) {
                 this.isSaving = false;
@@ -402,7 +409,7 @@ class HermidataController {
         if (!title || !Type || !status || !novelStatuses) throw new Error('Missing required fields');
 
         const page = HermidataModel.from(Type, status, novelStatuses);
-        page.SetFromTab(await HermidataController.getCurrentTabInfo());
+        page.SetFromTab(await getCurrentTabInfo());
         page.title = title;
         page.SetChapter(Chapter);
         page.meta.tags = this.tagsSystem.tags;
@@ -447,9 +454,8 @@ class HermidataController {
     }
     private confirmNovelTypeChange(older: Hermidata, newType: AnyNovelType): Promise<boolean> {
         const msg = `
-            The Novel Type of "${older.title}" will changed from "${older.novelType}" to "${newType}".
-            <br>
-            <br>
+            The Novel Type of "${older.title}" will change from "${older.novelType}" to "${newType}".
+
             Are you sure you want to change it?
         `;
         return customConfirm(msg, { accept: "Change", reject: "Cancel"});
@@ -479,19 +485,6 @@ class HermidataController {
     private async updateSettings(settings: Settings): Promise<void> {
         // update tags in settings if new tags are added
         await this.tagsSystem.saveTags(settings);
-    }
-    private async migrateIfDuplicate(): Promise<boolean> {
-        // if the Hermidata is a past entry but with a modified Type
-        // then give option to migrate it to the new type
-        const newPast = new PastHermidata(this.hermidata);
-        const newHermidata = await newPast.checkForDuplicates();
-        console.log('oldHermidata', this.hermidata);
-        console.log('newHermidata', newHermidata);
-        if (newHermidata) {
-        // this.hermidata = newHermidata;
-        return true
-        }
-        return false
     }
     /** Updates the Hermidata from the UI & back-end  */
     private updateHermidata() {
@@ -534,7 +527,7 @@ class HermidataController {
 const startupPromise = (async () => startup())();
 export async function startup(): Promise<{Hermidata: HermidataModel, past: PastHermidata}> {
     const [ CurrentTabInfo, settings ]: [CurrentTab, Settings] = await Promise.all([
-        HermidataController.getCurrentTabInfo(),
+        getCurrentTabInfo(),
         db.getSettings(),
     ]);
 
@@ -561,6 +554,18 @@ export async function startup(): Promise<{Hermidata: HermidataModel, past: PastH
     }
 
     return { Hermidata, past };
+}
+
+/** A failed sheet or bookmark after the progress was stored is a warning naming that target, not a failed save */
+function reportSaveError(error: unknown, message: string): void {
+    if (error instanceof PartialSaveError) {
+        new WarningMessage(`Saved in Hermidata, but: ${error.failedTargets.join(' ')}`).sendMessage();
+        return;
+    }
+    new ErrorMessage(message, undefined, {
+        consoleLevel: 'error',
+        details: [error]
+    }).sendMessage();
 }
 
 function capitalizeFirstLetterOfString<T extends AnyNovelType | AnyReadStatus>(str: AnyNovelType | AnyReadStatus ): T {

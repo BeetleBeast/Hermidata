@@ -1,16 +1,14 @@
 import { ext } from "../shared/utils/BrowserCompat"
-import { getAllHermidata } from "../shared/db/Storage"
 import { updateCurrentBookmarkAndIcon } from "./bookmarks";
-import { allHermidataCashed, currentBookmark, currentTab, setState } from "./state";
+import { currentBookmark } from "./state";
 import { setDynamicIcon } from "../shared/utils/StringOutput";
 import { whenReady } from "./ready";
 
 export function initTabs() {
     ext.tabs.onActivated.addListener(whenReady(() => updateCurrentBookmarkAndIcon()))
-    ext.tabs.onUpdated.addListener(whenReady(async (tabId, changeInfo) => {
+    ext.tabs.onUpdated.addListener(whenReady((tabId, changeInfo) => {
         // full page loads AND URL changes (SPA navigation)
         if (changeInfo.status !== 'complete' && !changeInfo.url) return
-        if (allHermidataCashed === null) setState.allHermidataCashed(await getAllHermidata())
         ext.tabs.query({ active: true, currentWindow: true }, (tabs) => {
             if (tabs.length && tabs[0].id === tabId) updateCurrentBookmarkAndIcon()
         })
@@ -20,7 +18,7 @@ export function initTabs() {
 
 export async function updateIcon(Url: string | null = null, colour?: string, currentTabParameter: chrome.tabs.Tab | null = null): Promise<boolean> {
 
-    const currentTabId = currentTabParameter?.id ?? currentTab?.id;
+    const currentTabId = currentTabParameter?.id;
 
     if (Url && currentTabParameter?.id) {
         await setIconAndTitle(currentTabParameter.id, colour);
