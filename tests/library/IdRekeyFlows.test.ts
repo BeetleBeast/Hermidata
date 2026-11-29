@@ -160,7 +160,7 @@ describe('ID rekey flows outside the database layer', () => {
         }));
         expect(allHermidata).not.toHaveProperty(oldId);
         expect(allHermidata[expectedId]).toMatchObject({ id: expectedId, title: 'Renamed Series' });
-        expect(entryItem.className).toContain(expectedId);
+        expect(entryItem.dataset.hashKey).toBe(expectedId);
     });
 
     it('migrates a legacy hash entry to its current hash key', async () => {

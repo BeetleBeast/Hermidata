@@ -1,4 +1,5 @@
 import type { MenuOption, MenuOptions, subMenu } from "../../shared/types/rss";
+import { ErrorMessage } from "../../shared/utils/ErrorMessage";
 
 /** Smallest gap kept between a context menu and the viewport edge, in px */
 const MENU_EDGE_MARGIN = 8;
@@ -79,11 +80,23 @@ function createActionItem(option: MenuOption, closeMenu: () => void): HTMLDivEle
     const item = createMenuItem(option.label);
     item.dataset.danger = option.danger === true ? "true" : "false";
     item.addEventListener("click", () => {
-        option.action();
+        void runAction(option);
         closeMenu();
     });
     container.appendChild(item);
     return container;
+}
+
+/** A failed action ( most are async ) is shown, not left as an unhandled rejection */
+export async function runAction(option: MenuOption): Promise<void> {
+    try {
+        await option.action();
+    } catch (error) {
+        new ErrorMessage(`Could not ${option.label.toLowerCase()}.`, undefined, {
+            consoleLevel: 'error',
+            details: [error]
+        }).sendMessage();
+    }
 }
 
 function createSubMenuItem(option: subMenu, closeMenu: () => void): HTMLDivElement {

@@ -44,6 +44,18 @@ export class SaveFailedError extends Error {
     }
 }
 
+/** The progress is stored, but a save target ( sheet, bookmark ) failed: saving again only repeats the targets. */
+export class PartialSaveError extends Error {
+
+    public readonly failedTargets: string[]
+
+    constructor(failedTargets: string[]) {
+        super(`Saved, but: ${failedTargets.join(' ')}`);
+        this.failedTargets = failedTargets
+        this.name = 'PartialSaveError';
+    }
+}
+
 /** Thrown by write() when ifMatch no longer matches: re-read, re-merge, write again. */
 export class ConflictError extends Error {
     constructor(message = 'The remote changed since it was read', options?: ErrorOptions) {

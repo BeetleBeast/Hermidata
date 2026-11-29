@@ -80,7 +80,7 @@ export class BuildRSSController {
     }
 
     public async attachEventListeners(): Promise<void> {
-        this.eventListener.attachEventListeners();
+        await this.eventListener.attachEventListeners();
     }
     private trimTagOverflowBatch(items: HTMLElement[]): void {
         interface Update {

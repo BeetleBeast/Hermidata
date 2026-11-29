@@ -62,36 +62,6 @@ export class PastHermidata {
     public get isExactMatch(): boolean {
         return getMatchConfidence(this.resolution) === 'exact';
     }
-    public async checkForDuplicates(): Promise<Hermidata | false> {
-        // get all Hermidata
-        const AllHermidata = await PastHermidata.getAllHermidata();
-        // update Cache
-        if (AllHermidataCache && Object.keys(AllHermidataCache).length != Object.keys(AllHermidata).length) {
-            AllHermidataCache = AllHermidata
-        }
-
-        // find title from alt ( includes main title and alt title )
-        const potentialTrueTitle = this.getTitleFromAlt(AllHermidata) || '';
-
-        // find title from fuzzy search
-        const { possibleObj, AltKeyNeeded, fuzzyKey } = await this.getTitleFromFuzzy(potentialTrueTitle);
-
-        // add alt title to Object
-        if (AltKeyNeeded?.needAltTitle && fuzzyKey && possibleObj[fuzzyKey]) {
-            const confirmation = await this.confirmPrompt(`${AltKeyNeeded.reason}\nAdd "${this.hermidata.title}" as an alt title for "${possibleObj[fuzzyKey].title}"?`);
-            if (confirmation) await appendAltTitle(this.hermidata.title, possibleObj[fuzzyKey]);
-        }
-
-        // 0 or 1 result -> nothing to disambiguate
-        const candidates = this.collectCandidates(possibleObj, AllHermidata, potentialTrueTitle);
-        if (candidates.length <= 1) return false;
-
-        // more than 1 result -> only a clear winner counts, an ambiguous one is never merged
-        const resolution = this.resolve(candidates);
-        return resolution.kind === 'match' ? resolution.item : false;
-    }
-
-
     private async getPastHermidata(): Promise<Hermidata | null> {
         // objective => find if the Hermidata already exists in the browser storage
 

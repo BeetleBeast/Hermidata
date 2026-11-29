@@ -78,6 +78,9 @@ export type {
 
     LatestValue,
     CurrentTab,
+    SaveTargetOptions,
+    SaveNovelResponse,
+    QueuedNovelSave,
 
     ShouldReplaceOrBlockReturn,
     ShouldBlockReturn,
@@ -160,6 +163,7 @@ export type {
 
     RssDOM,
     RSSData,
+    PickResultResponse,
 
 
     FuzzyHermidataMatches,

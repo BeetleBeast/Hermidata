@@ -12,6 +12,8 @@ export const BACKFILL_ALARM = 'hermidata-alt-title-backfill';
 // Every result is stored on its item right away, so a stopped worker loses nothing and the next batch carries on.
 
 let inFlight: Promise<void> | null = null;
+/** Counts the Stops: a batch writes nothing once a Stop came after it started, so Stop always wins */
+let stops = 0;
 
 async function readState(): Promise<BackfillState | null> {
     const stored = await ext.storage.local.get(BACKFILL_STATE_KEY) as Record<string, BackfillState | undefined>;
@@ -46,6 +48,7 @@ export async function startBackfill(): Promise<BackfillState> {
 }
 
 export async function stopBackfill(): Promise<void> {
+    stops++;
     backgroundAlarms()?.clear(BACKFILL_ALARM);
     const state = await readState();
     if (state?.running) await writeState({ ...state, running: false });
@@ -61,6 +64,8 @@ export function runBackfillBatch(): Promise<void> {
 }
 
 async function runBatch(): Promise<void> {
+    const stopsAtStart = stops;
+    const stoppedSince = () => stops !== stopsAtStart;
     try {
         let state = await readState();
         if (!state?.running) {
@@ -77,7 +82,7 @@ async function runBatch(): Promise<void> {
             const status = await runAltTitleLookup(item.id);
             // the user may have switched the setting off meanwhile
             const latest = await readState();
-            if (!latest?.running) return;
+            if (!latest?.running || stoppedSince()) return;
             state = { ...latest, done: Math.min(latest.total, latest.done + 1) };
             await writeState(state);
             if (status === 'error') break;
@@ -87,6 +92,7 @@ async function runBatch(): Promise<void> {
         const remaining = dueForBackfill(await allItems(), startedAt).length;
         const total = Math.max(state.total, state.done + remaining);
         const finished = remaining === 0;
+        if (stoppedSince()) return;
         await writeState({ ...state, total, done: finished ? total : total - remaining, running: !finished });
         if (finished) backgroundAlarms()?.clear(BACKFILL_ALARM);
     } catch (error) {

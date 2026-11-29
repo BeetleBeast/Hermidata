@@ -74,7 +74,11 @@ export class HermidataMerge extends LibraryBuilder {
 
     // --- selection ---
 
+    /** Ticked entries the filters show: a ticked entry the filters hide is never merged without being seen */
     private get selectedItems(): HTMLDivElement[] {
+        return this.tickedItems.filter(item => item.style.display !== 'none');
+    }
+    private get tickedItems(): HTMLDivElement[] {
         return Array.from(document.querySelectorAll<HTMLDivElement>('.hermidata-item:has(.hermidata-item-checkbox:checked)'));
     }
 
@@ -105,7 +109,7 @@ export class HermidataMerge extends LibraryBuilder {
         const selected = this.selectedItems;
         if (selected.length === 2) return this.openDialog();
 
-        this.showToast(this.selectionHint(selected));
+        this.showToast(`${this.selectionHint(selected)}${this.hiddenTicksHint(selected)}`);
         if (selected.length < 2) this.flashCheckboxes();
     }
     private selectionHint(selected: HTMLDivElement[]): string {
@@ -114,6 +118,11 @@ export class HermidataMerge extends LibraryBuilder {
             case 1: return `Tick one more entry to merge with “${this.AllHermidata[this.GetHashItem(selected[0])]?.title ?? 'Unknown'}”.`;
             default: return `Merging works on exactly two entries. Untick ${selected.length - 2}.`;
         }
+    }
+    private hiddenTicksHint(selected: HTMLDivElement[]): string {
+        const hidden = this.tickedItems.length - selected.length;
+        if (hidden === 0) return '';
+        return ` ${hidden} ticked ${hidden === 1 ? 'entry is' : 'entries are'} hidden by the filters and not merged.`;
     }
     /** briefly highlights every checkbox ( spinning ring, library/feed.css ) so it is clear where to tick */
     private flashCheckboxes(): void {
@@ -394,13 +403,9 @@ export class HermidataMerge extends LibraryBuilder {
         this.setError(null);
         this.setBusy(true);
 
-        const result = await HermidataMigration.mergeTwoHermidataWithConfiguration(keepRecord, removeRecord, {
-            keepId: keepRecord.id,
-            removeId: removeRecord.id,
-            resolutions,
-        });
+        const merged = await this.runMerge(keepRecord, removeRecord, resolutions);
 
-        if (!result.merged) {
+        if (!merged) {
             this.setBusy(false);
             this.setError('Merging failed. Reload the library to check both entries, then try again.');
             return;
@@ -420,6 +425,20 @@ export class HermidataMerge extends LibraryBuilder {
         this.showToast(`Merged into “${mergedTitle}”`);
     }
 
+    /** false when the merge did not happen, thrown errors included, so the dialog never stays on "Merging…" */
+    private async runMerge(keepRecord: Hermidata, removeRecord: Hermidata, resolutions: Record<string, MergeLetter>): Promise<boolean> {
+        try {
+            const result = await HermidataMigration.mergeTwoHermidataWithConfiguration(keepRecord, removeRecord, {
+                keepId: keepRecord.id,
+                removeId: removeRecord.id,
+                resolutions,
+            });
+            return result.merged;
+        } catch (err) {
+            logConsoleError('Merging failed:', err);
+            return false;
+        }
+    }
     private setBusy(busy: boolean): void {
         if (!this.dialogConfirm) return;
         this.dialogConfirm.disabled = busy;

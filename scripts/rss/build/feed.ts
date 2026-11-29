@@ -346,7 +346,7 @@ export class FeedItem {
         const ELprogress = document.createElement("div");
         ELprogress.className = "hermidata-item-progress";
         const currentHermidata = this.AllHermidata[key];
-        const lastRead = currentHermidata.chapter.bookmarks[currentHermidata.chapter.bookmarkInUse].current || null;
+        const lastRead = currentHermidata?.chapter?.bookmarks?.[currentHermidata.chapter.bookmarkInUse]?.current || null;
         const progress = lastRead ? ((lastRead / chapter) * 100 ).toPrecision(3) : '0';
         ELprogress.textContent = `${progress}%`;
         return ELprogress

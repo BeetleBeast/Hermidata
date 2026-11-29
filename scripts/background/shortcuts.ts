@@ -3,28 +3,38 @@ import { HermidataService } from "../popup/in/service";
 import type { CurrentTab } from "../shared/types";
 import type { HermidataModel } from "../shared/utils/HermidataSelector";
 import { Message, ErrorMessage, WarningMessage } from "../shared/utils/ErrorMessage";
-import { saveNovelDirect } from "./rssCache";
+import { onSettingsSaved, saveNovelDirect } from "./rssCache";
 import { ext } from "../shared/utils/BrowserCompat";
 import { whenReady } from "./ready";
-import { AmbiguousItemError, NoPastFoundError, UnsureMatchError } from "../shared/utils/dedicatedErrors";
+import { AmbiguousItemError, NoPastFoundError, PartialSaveError, UnsureMatchError } from "../shared/utils/dedicatedErrors";
 
 type Command = "open-rss" | "open-library" | "save-hermidata";
 type ActiveWebTab = chrome.tabs.Tab & { id: number; title: string; url: string };
 
 
+/** The keyboard shortcuts setting as last read; null before the first read ( e.g. the worker was just started ) */
+let shortcutsEnabled: boolean | null = null;
+
 export function initShortcuts() {
-    ext.commands.onCommand.addListener(whenReady(async (command) => {
+    ext.commands.onCommand.addListener((command) => {
         if (!isCommand(command)) return;
-        try {
-            await shortcut(command);
-        } catch (error) {
-            new ErrorMessage("Could not run this keyboard shortcut.", undefined, {
-                notificationTarget: "toast",
-                locationSender: 'background',
-                details: [error],
-            }).sendMessage();
-        }
-    }));
+        // Firefox only opens the popup from the shortcut's own handler, so before any await
+        if (command === "open-rss" && shortcutsEnabled !== false) openPopupInMode();
+        void whenReady(runShortcut)(command);
+    });
+    onSettingsSaved(() => void readShortcutsEnabled());
+}
+
+async function runShortcut(command: Command): Promise<void> {
+    try {
+        await shortcut(command);
+    } catch (error) {
+        new ErrorMessage("Could not run this keyboard shortcut.", undefined, {
+            notificationTarget: "toast",
+            locationSender: 'background',
+            details: [error],
+        }).sendMessage();
+    }
 }
 
 function isCommand(command: string): command is Command {
@@ -33,14 +43,17 @@ function isCommand(command: string): command is Command {
         || command === "save-hermidata";
 }
 
+async function readShortcutsEnabled(): Promise<boolean> {
+    shortcutsEnabled = (await getSettings()).ExtensionBehaviour.EnableKeyboardShortcuts;
+    return shortcutsEnabled;
+}
+
 async function shortcut(command: Command) {
-    const settings = await getSettings();
-    if (!settings.ExtensionBehaviour.EnableKeyboardShortcuts) return;
+    if (!await readShortcutsEnabled()) return;
 
     switch (command) {
         case "open-rss":
-            await openPopupInMode();
-            break;
+            break; // opened by the handler already
 
         case "open-library":
             await ext.tabs.create({ url: ext.runtime.getURL("dist/pages/Library.html") });
@@ -52,18 +65,16 @@ async function shortcut(command: Command) {
     }
 }
 
-async function openPopupInMode(): Promise<void> {
-    await ext.storage.session.set({ popupMode: "rss" });
-    try {
-        await ext.action.openPopup();
-    } catch (error) {
-        try {
-            await ext.storage.session.remove("popupMode");
-        } catch (cleanupError) {
-            console.warn("Could not clear the pending popup mode:", cleanupError);
-        }
+/** Not awaited: the mode is stored before the popup gets to read it, and openPopup keeps the shortcut's user action */
+function openPopupInMode(): void {
+    const modeStored = ext.storage.session.set({ popupMode: "rss" });
+    ext.action.openPopup().catch(async (error: unknown) => {
         console.warn("openPopup failed:", error);
-    }
+        await modeStored.catch(() => undefined);
+        await ext.storage.session.remove("popupMode").catch((cleanupError: unknown) => {
+            console.warn("Could not clear the pending popup mode:", cleanupError);
+        });
+    });
 }
 
 async function saveActiveTab(): Promise<void> {
@@ -81,6 +92,7 @@ async function saveActiveTab(): Promise<void> {
         if (error instanceof AmbiguousItemError) return notifyAmbiguous(error);
         if (error instanceof UnsureMatchError) return notifyUnsure(error);
         if (error instanceof NoPastFoundError) return notifyNoPast();
+        if (error instanceof PartialSaveError) return notifyPartialSave(error);
         notifySaveFailure(error);
     }
 }
@@ -113,6 +125,13 @@ function notifySaveFailure(error: unknown): void {
         notificationTarget: 'toast',
         locationSender: 'background',
         details: [error], // the raw message stays in details/console, not in the toast
+    }).sendMessage();
+}
+
+function notifyPartialSave(error: PartialSaveError): void {
+    new WarningMessage(`Saved the progress, but: ${error.failedTargets.join(' ')}`, undefined, {
+        notificationTarget: 'toast',
+        locationSender: 'background'
     }).sendMessage();
 }
 
