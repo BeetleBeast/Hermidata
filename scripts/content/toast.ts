@@ -22,7 +22,7 @@ export class Toast {
 
         const host = this.setHost();
 
-        const el = this.buildToast(host, message, closeAfterMs);
+        const el = this.buildToast(host, message);
 
         this.setAnimation(host, el, closeAfterMs);
     };
@@ -36,7 +36,7 @@ export class Toast {
         host.id = this.HOST_ID;
         return host;
     }
-    private static buildToast(host: HTMLElement, message: string, closeAfterMs: number): HTMLElement {
+    private static buildToast(host: HTMLElement, message: string): HTMLElement {
         const el = this.buildElement();
         host.attachShadow({ mode: 'closed' }).appendChild(el);
         document.documentElement.appendChild(host);

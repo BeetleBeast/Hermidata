@@ -80,11 +80,6 @@ export abstract class Sort extends RssBuild {
         const entries = Array.from(container.querySelectorAll<HTMLDivElement>('.hermidata-item[data-is-notification-item="true"]'));
         if (!entries.length) return;
 
-        const getData = (entry: HTMLDivElement) => {
-            const hash = this.GetHashItem(entry);
-            return this.AllHermidata[hash] || {};
-        };
-
         const compareDate = (a: HTMLDivElement, b: HTMLDivElement, key: HermidataSortType, reverse = false) => {
             const latestFeedDate = (entry: HTMLDivElement) => {
                 const hash = this.GetHashItem(entry);

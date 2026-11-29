@@ -20,6 +20,14 @@ Hermidata is a browser extension for Chromium-based browsers and Firefox. It can
 - Browse, search, filter, sort, and merge entries in the Library
 - Add and edit title information, including alternative titles, genres, ratings, and other metadata
 
+### Reading List
+
+- Open the Reading List from the Library to see what to read next
+- Titles you are viewing that have unread chapters are listed automatically, grouped into new today, high-priority backlog, earlier releases, and backlog
+- Pin titles to keep them in the list, give titles a priority from 1 to 10, and dismiss a title until its next release
+- Titles you have caught up on, finished, or dropped leave the list automatically
+- Search, filter by priority, and add titles from your library
+
 ### Marker System
 
 Each entry has at least one marker. A marker stores:
@@ -217,18 +225,20 @@ The build writes generated files to `dist/`. The root `manifest.json` refers to 
 ## Project Structure
 
 ```text
-pages/       Extension popup, Settings, Library, and Overview pages
+pages/       Extension popup, Settings, Library, Overview, and Reading List pages
 scripts/
   background/ Background tasks, bookmarks, RSS feeds, and Google Sheets
   content/   Page detection and content-script features
   library/   Library and entry-detail page behavior
   popup/     Save form and popup behavior
+  reading-list/ Reading List page behavior
   rss/       RSS viewer
   settings/  Settings page behavior
   shared/    Shared constants, types, storage, migrations, and utilities
 assets/      Icons and stylesheets
 tests/       Vitest tests, grouped by area (background, popup, rss, library, reading-list, sync, shared)
 docs/        User and developer documentation (library sync)
+tools/       Release packaging script (`npm run package`)
 dist/        Generated build output (created by `npm run build`)
 ```
 
@@ -240,7 +250,7 @@ dist/        Generated build output (created by `npm run build`)
 | --- | --- |
 | `bookmarks` | Create and manage browser bookmarks |
 | `tabs` | Read current tab URL and title |
-| `activeTab` | Access the active tab on click |
+| `activeTab` | Access the active tab when you open Hermidata, even if you have restricted the extension's site access |
 | `cookies` | Read Firefox's cookie-store ID to open links in the same container in a new tab |
 | `storage` | Persist settings and cache |
 | `identity` | Google OAuth authentication (Sheets sync only) |
@@ -249,22 +259,32 @@ dist/        Generated build output (created by `npm run build`)
 | `scripting` | Content script injection |
 | `declarativeNetRequestWithHostAccess` | Remove the extension `Origin` header from Hermidata's own requests to the MangaUpdates API, which refuses requests that carry one (alt-title lookup and MangaUpdates release feeds only) |
 | `alarms` | Check RSS feeds for new chapters on your chosen interval, and your WebDAV server for library changes every 5 minutes (WebDAV sync only) |
-| `host_permissions` | Broad access to websites for page detection and RSS feeds, plus Google APIs for Sheets sync |
-| `optional_host_permissions` | Requested at runtime for the WebDAV server you enter, when you test or save it (WebDAV sync only) |
+| `host_permissions` | Broad access to websites for page detection and RSS feeds, plus Google APIs for Sheets sync. If you have restricted site access, Hermidata asks for the WebDAV server you enter when you test or save it (WebDAV sync only) |
 
 ---
 
 ## Development
 
 ```bash
-npm run dev        # watch mode - rebuilds on save
-npm run build      # production build
+npm run dev        # watch mode - rebuilds on save, with source maps
+npm run build      # production build - minified, no source maps
+npm run package    # production build, then zip it into Zip-Files/HermidataV<version>.zip
 npm run typecheck  # type-check without building
 npm test -- --run  # run unit tests once (Vitest)
+npm run bench      # run the Vitest benchmarks in tests/bench once
 npm run sync:server  # local WebDAV server for trying sync (needs rclone), see docs/sync.md
 ```
 
-`npm test` runs Vitest in its default watch mode; use `npm test -- --run` for a single test run. Build output includes source maps. Background features are initialized from `scripts/background/background.ts`.
+`npm test` runs Vitest in its default watch mode; use `npm test -- --run` for a single test run. Only `npm run dev` output includes source maps. Background features are initialized from `scripts/background/background.ts`.
+
+### Releasing
+
+1. Set the new version in `manifest.json`, and set the same version in `package.json`.
+2. Run `npm run typecheck` and `npm test -- --run`.
+3. Run `npm run package`. The zip in `Zip-Files/` contains `manifest.json`, `README.md`, `LICENSE`, `docs/`, `dist/`, and `assets/`.
+4. Load the extracted zip in Chrome and Firefox and check that it works.
+5. Open a pull request from `Development` into `main` using the release template (`?template=release.md`).
+6. After it merges, create a GitHub release for the version and attach the zip.
 
 ---
 
@@ -290,4 +310,4 @@ npm run sync:server  # local WebDAV server for trying sync (needs rclone), see d
 
 ## License
 
-MIT
+MIT, see [LICENSE](LICENSE).

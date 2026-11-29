@@ -91,7 +91,7 @@ export class ColorPicker {
     }
     /** Creates the custom color picker in the DIV colorPicker */
     private static createColorPicker(defaultColor: string): void {
-        const element = ColorPicker.CreateColorPickerInDOM();
+        ColorPicker.CreateColorPickerInDOM();
         const hexColor = ColorPicker.toHex(defaultColor);
         
         if (this.colorPicker) {

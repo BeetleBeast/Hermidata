@@ -46,9 +46,8 @@ export class filter extends Sort {
         this.setFilterContent();
 
     }
-    protected reload(): void {
-        throw new Error("Method not implemented.");
-    }
+    /** Never called: the controller's reload re-applies the filters through `FilterLogic.reload()` */
+    protected reload(): void {}
 
     // set filter content
     private setFilterContent() {
