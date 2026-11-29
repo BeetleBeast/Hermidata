@@ -3,9 +3,10 @@ import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { type Hermidata, type HermidataV11, type HermidataV12, type RawFeed, type Settings, type AnyNovelType, type AnyReadStatus, type HermidataV5 } from '../types';
 import { ext } from '../utils/BrowserCompat';
 import { pushToSync, removeFromSync } from '../sync/syncClient';
+import { LEGACY_SHEET_URL_KEY } from '../sync/BrowserSyncBackend';
 import { HermidataMigration } from '../migration/Hermidata';
 import { defaultSettings, HERMIDATA_VERSION } from '../constants';
-import type { AnyHermidataVersion, HermidataV1, HermidataV2, HermidataV3, HermidataV4, HermidataV6, HermidataV7, HermidataV8, HermidataV9 } from '../types/oldVersions';
+import type { AnyHermidataVersion, HermidataV1, HermidataV10, HermidataV2, HermidataV3, HermidataV4, HermidataV6, HermidataV7, HermidataV8, HermidataV9 } from '../types/oldVersions';
 import type { OnlyPlainHermidata } from '../types/popup';
 
 
@@ -144,29 +145,21 @@ export async function getAllHermidata(): Promise<Record<string, Hermidata>> {
     }
 }
 
-/** Add or replace an entry */
+/** Add or replace an entry. Rejects when the write fails, so the caller never takes a lost save for a stored one */
 export async function putHermidata(entry: Hermidata, sync: boolean = true): Promise<void> {
-    try {
-        const db = await getDb();
-        await db.put('hermidata', entry);
-        if (sync) pushToSync(entry);
-    } catch (err) {
-        logConsoleError('[DB] putHermidata:', err);
-    }
+    const db = await getDb();
+    await db.put('hermidata', entry);
+    if (sync) pushToSync(entry);
 }
 
-/** Add or replace multiple entries in a single transaction — use this for bulk imports */
+/** Add or replace multiple entries in a single transaction — use this for bulk imports. Rejects when the transaction fails */
 export async function putAllHermidata(entries: Hermidata[]): Promise<void> {
-    try {
-        const db = await getDb();
-        const tx = db.transaction('hermidata', 'readwrite');
-        await Promise.all([
-            ...entries.map(e => tx.store.put(e)),
-            tx.done,
-        ]);
-    } catch (err) {
-        logConsoleError('[DB] putAllHermidata:', err);
-    }
+    const db = await getDb();
+    const tx = db.transaction('hermidata', 'readwrite');
+    await Promise.all([
+        ...entries.map(e => tx.store.put(e)),
+        tx.done,
+    ]);
 }
 
 /** Delete a single entry */
@@ -245,12 +238,17 @@ export async function getRawFeedByUrl(url: string): Promise<RawFeed | null> {
     }
 }
 
-/** Get all raw feeds as a Record keyed by URL */
+/** Get all raw feeds as a Record keyed by URL. Throws when the read fails, like readAllHermidata */
+export async function readAllRawFeeds(): Promise<Record<string, RawFeed>> {
+    const db = await getDb();
+    const all = await db.getAll('feeds');
+    return Object.fromEntries(all.map(f => [f.url, f]));
+}
+
+/** Get all raw feeds as a Record keyed by URL. A failed read is logged and gives {}: fine for display, see readAllRawFeeds */
 export async function getAllRawFeeds(): Promise<Record<string, RawFeed>> {
     try {
-        const db = await getDb();
-        const all = await db.getAll('feeds');
-        return Object.fromEntries(all.map(f => [f.url, f]));
+        return await readAllRawFeeds();
     } catch (err) {
         logConsoleError('[DB] getAllRawFeeds:', err);
         return {};
@@ -278,18 +276,14 @@ export async function putRawFeed(feed: RawFeed): Promise<void> {
     }
 }
 
-/** Add or replace multiple feeds in a single transaction */
+/** Add or replace multiple feeds in a single transaction. Rejects when the transaction fails */
 export async function putAllRawFeeds(feeds: RawFeed[]): Promise<void> {
-    try {
-        const db = await getDb();
-        const tx = db.transaction('feeds', 'readwrite');
-        await Promise.all([
-            ...feeds.map(f => tx.store.put(f)),
-            tx.done,
-        ]);
-    } catch (err) {
-        logConsoleError('[DB] putAllRawFeeds:', err);
-    }
+    const db = await getDb();
+    const tx = db.transaction('feeds', 'readwrite');
+    await Promise.all([
+        ...feeds.map(f => tx.store.put(f)),
+        tx.done,
+    ]);
 }
 
 /** Delete a feed by URL */
@@ -302,13 +296,14 @@ export async function deleteRawFeed(url: string): Promise<void> {
     }
 }
 
+/** Deletes these feeds in one transaction. Rejects when it fails */
 export async function removeRawFeeds(urls: string[]): Promise<void> {
-    try {
-        const db = await getDb();
-        await Promise.all(urls.map(url => db.delete('feeds', url)));
-    } catch (err) {
-        logConsoleError('[DB] removeRawFeeds:', err);
-    }
+    const db = await getDb();
+    const tx = db.transaction('feeds', 'readwrite');
+    await Promise.all([
+        ...urls.map(url => tx.store.delete(url)),
+        tx.done,
+    ]);
 }
 // ============================================================
 // Images
@@ -365,27 +360,22 @@ export async function dbGetAllImages(ids?: string[]): Promise<Blob[]> {
         return [];
     }
 }
+/** Moves an image to another id in one transaction. Resolves once that is committed, rejects when it failed */
 export async function dbUpdateImageKey(oldId: string, newId: string): Promise<void> {
     if (oldId === newId) return; // nothing to do
 
-    try {
-        const db = await getDb();
-        
-        const tx = db.transaction('images', 'readwrite');
-        const store = tx.store;
+    const db = await getDb();
+    const tx = db.transaction('images', 'readwrite');
+    const blob = await tx.store.get(oldId);
 
-        const blob = await store.get(oldId);
+    // nothing stored under the old id — nothing to move
+    if (!blob) return tx.done;
 
-        // nothing stored under the old id — nothing to move
-        if (!blob) return;
-
-        store.put(blob, newId);
-        store.delete(oldId);
-    } catch (err) {
-        logConsoleError('[DB] updateImageKey:', err);
-    }
-    
-    
+    await Promise.all([
+        tx.store.put(blob, newId),
+        tx.store.delete(oldId),
+        tx.done,
+    ]);
 }
 
 export async function dbDeleteImage(id: string): Promise<void> {
@@ -437,31 +427,29 @@ export async function migrateFromChromeStorage(): Promise<void> {
 
     console.log('[DB] Starting migration from chrome.storage...');
 
-    await new Promise<void>((resolve) => {
-        ext.storage.sync.get(null, async (syncData) => {
-            const entries: Hermidata[] = [];
+    // the writes happen out here, not in the callback, so a failed one rejects instead of leaving startup waiting forever
+    const syncData = await new Promise<Record<string, unknown>>(resolve => ext.storage.sync.get(null, resolve));
+    const entries: Hermidata[] = [];
 
-            for (const [key, value] of Object.entries(syncData)) {
-                if (key === 'Settings' || key === 'spreadsheetUrl') continue;
-                if (typeof value === 'object' && value !== null && 'title' in value) {
-                    // Ensure id is set — old entries may use the key as their id
-                    entries.push({ id: key, ...value } as Hermidata);
-                }
-            }
+    for (const [key, value] of Object.entries(syncData)) {
+        if (key === 'Settings' || key === LEGACY_SHEET_URL_KEY) continue;
+        if (typeof value === 'object' && value !== null && 'title' in value) {
+            // Ensure id is set — old entries may use the key as their id
+            entries.push({ id: key, ...value } as Hermidata);
+        }
+    }
 
-            if (entries.length) await putAllHermidata(entries);
-            // migrateSettings runs first and may already have stored the user's migrated settings: only fill an empty slot
-            if (!(await getSettings())) await putSettings((syncData['Settings'] as Settings | undefined) ?? defaultSettings);
+    if (entries.length) await putAllHermidata(entries);
+    // migrateSettings runs first and may already have stored the user's migrated settings: only fill an empty slot
+    if (!(await getSettings())) await putSettings((syncData['Settings'] as Settings | undefined) ?? defaultSettings);
 
-            // Mark as done
-            await db.put('settings', true as unknown as Settings, 'migrated_v1');
-            console.log(`[DB] Migrated ${entries.length} entries from chrome.storage.sync`);
-            resolve();
-        });
-    });
+    // Mark as done
+    await db.put('settings', true as unknown as Settings, 'migrated_v1');
+    console.log(`[DB] Migrated ${entries.length} entries from chrome.storage.sync`);
 }
 /**
- * One-time migration from Hermidata to latest
+ * Brings every entry to the latest version. Runs on every start until all of them made it: an entry that failed is
+ * tried again next time, one that was migrated is already latest and skipped.
  */
 export async function migrateHermidataToLatest(_allHermidata?: Record<string, Hermidata>): Promise<void> {
     const db = await getDb();
@@ -486,12 +474,13 @@ export async function migrateHermidataToLatest(_allHermidata?: Record<string, He
     }
 
     if (entries.length) await putAllHermidata(entries);
-
-    // Mark as done
-    await db.put('settings', true as unknown as Settings, migrationFlag);
     console.log(`[DB] Migrated ${entries.length} Hermidata entries to V${HERMIDATA_VERSION}`);
-    console.log(`[DB] ${failCount} Hermidata entries could not be migrated`);
-    
+
+    if (failCount > 0) {
+        logConsoleError(`[DB] ${failCount} Hermidata entries could not be migrated, trying again on the next start`);
+        return;
+    }
+    await db.put('settings', true as unknown as Settings, migrationFlag);
     console.log('[DB] Migration complete');
 }
 export function isHermidataV1( data: AnyHermidataVersion ): data is HermidataV1 {
@@ -618,10 +607,10 @@ export function isHermidataV9( data: AnyHermidataVersion ): data is HermidataV9 
         hasUrlInRoot
     )
 }
-export function isHermidataV10( data: AnyHermidataVersion ): data is Hermidata {
+export function isHermidataV10( data: AnyHermidataVersion ): data is HermidataV10 {
     if (!("chapter" in data)) return false;
     if (!("bookmarkInUse" in data.chapter)) return false;
-    if ((data as Hermidata)?.version === 10) return true;
+    if ("version" in data && data.version === 10) return true;
     
     const hasBookmarks = "bookmarks" in data.chapter;
     const hasType = "novelType" in data;

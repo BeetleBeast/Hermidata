@@ -124,11 +124,15 @@ export async function handleBuildAndSaveRawFeeds(detected: DetectedFeed[], sendR
     const results = await Promise.allSettled((detected ?? []).map(buildRawFeed));
     const feeds = results.flatMap(r => r.status === 'fulfilled' && r.value ? [r.value] : []);
 
-    if (feeds.length) {
-        console.log(`[Hermidata] Successfully built ${feeds.length} feed(s)`);
+    if (!feeds.length) { sendResponse({ status: 'failed' }); return true; }
+    try {
         await putAllRawFeeds(feeds);
+        console.log(`[Hermidata] Saved ${feeds.length} feed(s)`);
         sendResponse({ status: 'ok' });
-    } else sendResponse({ status: 'failed' });
+    } catch (err) {
+        logConsoleError('[Hermidata] Could not save the detected feeds:', err);
+        sendResponse({ status: 'failed' });
+    }
     return true
 }
 

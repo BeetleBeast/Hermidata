@@ -99,6 +99,15 @@ export type SyncBackendConfig =
 /** What to do when this device and the new backend both already hold a library. */
 export type SyncSwitchMode = 'merge' | 'adopt';
 
+/**
+ * How one publish attempt ended. Only 'written' and 'up-to-date' ( the reachable remote already holds everything
+ * this device would publish ) count as synced; 'conflict' means another device wrote in between, so try again.
+ */
+export type PushOutcome = 'written' | 'up-to-date' | 'conflict' | 'too-big' | 'unreadable' | 'locked';
+
+/** How one poll ended: 'synced' when the remote was empty, unchanged or merged; 'waiting' when it could not be read yet. */
+export type PullOutcome = 'synced' | 'waiting';
+
 /** How the last sync attempt went on this device, for Settings. `lastSyncAt` is the last success (epoch ms). */
 export type SyncStatus = { ok: boolean; lastSyncAt?: number };
 

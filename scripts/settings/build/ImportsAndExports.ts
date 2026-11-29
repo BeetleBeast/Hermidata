@@ -845,8 +845,13 @@ export class ImportsAndExports extends Build {
         return item;
     }
     private async massImportFromBookmarkFolderSaveAllBtnClick() {
-
-        const skipped = await this.finalizeAllHermidatas(this.finalAllHermidatas);
+        let skipped: number;
+        try {
+            skipped = await this.finalizeAllHermidatas(this.finalAllHermidatas);
+        } catch (error) {
+            this.reportImportError("Could not save the bookmarks to import. They are still listed, so you can try again.", error);
+            return;
+        }
         this.massImportFromBookmarkFolderCheckContainer!.innerHTML = '';
         this.updateBookmarkImportState();
         this.temporaryStatus(skipped ? `Done. ${skipped} already in your library, so not imported.` : 'Done', this.massImportFromBookmarkFolderStatus);
