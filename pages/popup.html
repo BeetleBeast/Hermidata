@@ -125,7 +125,10 @@
         <button type="button" id="clear-notifications" class="Btn">Clear notifications</button>
         <button type="button" id="openLibraryBtn" class="library-btn Btn" aria-label="Open Library page in a new tab">Open Library page</button>
         <div id="RSS-latest-sync-div" role="status">RSS: <span id="lastSync">Never</span></div> 
-        <button type="button" id="RSS-sync-Manual" class="Btn">Manual sync</button>
+        <button type="button" id="RSS-sync-Manual" class="Btn" aria-busy="false">
+            <span id="RSS-sync-label">Manual sync</span>
+            <span class="sync-spinner" aria-hidden="true"></span>
+        </button>
         <span id="version">v1.4.3</span>
     </footer>
 </section>

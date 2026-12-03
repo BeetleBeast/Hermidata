@@ -29,6 +29,7 @@ import { DEFAULT_TAGS, defaultSettings } from '../constants';
 import type { AllSortsType as LibraryAllSortsType } from '../../library/build/filter';
 import type { Filters as LibraryFilters } from '../../library/build/filterLogic';
 import type { HermidataImageSource, OnlyPlainHermidata } from '../types/popup';
+import type { LibraryViewMode } from '../types/library';
 
 
 // ============================================================
@@ -575,6 +576,34 @@ export async function setLastLibraryFilters(lastFilter: LibraryFilters): Promise
         });
     } catch (err) {
         logConsoleError('[Storage] setLastLibraryFilters:', err);
+        return false;
+    }
+}
+
+export async function getLibraryViewMode(): Promise<LibraryViewMode | undefined> {
+    try {
+        return await new Promise<LibraryViewMode | undefined>((resolve, reject) => {
+            ext.storage.local.get('libraryViewMode', (result: { libraryViewMode?: LibraryViewMode }) => {
+                if (ext.runtime.lastError) return reject(new Error(ext.runtime.lastError.message));
+                resolve(result?.libraryViewMode);
+            });
+        });
+    } catch (err) {
+        logConsoleError('[Storage] getLibraryViewMode:', err);
+        return undefined;
+    }
+}
+
+export async function setLibraryViewMode(libraryViewMode: LibraryViewMode): Promise<boolean> {
+    try {
+        return await new Promise<boolean>((resolve, reject) => {
+            ext.storage.local.set({ libraryViewMode }, () => {
+                if (ext.runtime.lastError) return reject(new Error(ext.runtime.lastError.message));
+                resolve(true);
+            });
+        });
+    } catch (err) {
+        logConsoleError('[Storage] setLibraryViewMode:', err);
         return false;
     }
 }

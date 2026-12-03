@@ -5,6 +5,7 @@ import { RssBuild } from "../build";
 import { clearNotifications, getHermidataNotification } from "../load";
 import { refreshNotificationSection } from "./feed";
 import { renewListeners } from "../../shared/utils/Listeners";
+import { logConsoleError } from "../../shared/utils/ErrorMessage";
 
 /** One handler for the life of the page, so building the footer again never registers a second one */
 function showJustSynced(msg: { type?: string }): void {
@@ -68,11 +69,25 @@ export class Footer extends RssBuild {
             if (response.minutesAgo < 1) latestSyncSpan.textContent = "Just synced";
             else latestSyncSpan.textContent = `synced: ${response.minutesAgo} minute${languageSuffix} ago`
         });
-        const ManualSyncBtn = getElement("#RSS-sync-Manual");
+        const ManualSyncBtn = getElement<HTMLButtonElement>("#RSS-sync-Manual");
         if (!ManualSyncBtn) throw new Error('Element not found');
-        ManualSyncBtn.addEventListener("click", () => {
-            ext.runtime.sendMessage({ type: "RELOAD_RSS_SYNC" });
-        }, { signal });
+        ManualSyncBtn.addEventListener("click", () => void this.syncManually(ManualSyncBtn), { signal });
         if (!ext.runtime.onMessage.hasListener(showJustSynced)) ext.runtime.onMessage.addListener(showJustSynced);
+    }
+    /** The background answers once the check is done, or right away when it skips one */
+    private async syncManually(button: HTMLButtonElement): Promise<void> {
+        this.setSyncInProgress(button, true);
+        try {
+            await ext.runtime.sendMessage({ type: "RELOAD_RSS_SYNC" });
+        } catch (error) {
+            logConsoleError('[RSS] manual sync failed:', error);
+        } finally {
+            this.setSyncInProgress(button, false);
+        }
+    }
+    private setSyncInProgress(button: HTMLButtonElement, isSyncing: boolean): void {
+        button.disabled = isSyncing;
+        button.setAttribute('aria-busy', String(isSyncing));
+        button.dataset.syncing = String(isSyncing);
     }
 }
