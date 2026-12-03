@@ -805,6 +805,16 @@ input.sr-only.pm-username {
     display: none;
 }
 
+/* the review table's type selects take the width of their longest option: a 100% width gives the column nothing to size by */
+.browser-bookmark-import .select-wrap {
+    display: inline-block;
+    width: auto;
+}
+
+.browser-bookmark-import .select-wrap > select {
+    width: auto;
+}
+
 select {
     background-image: none;
 }
@@ -838,38 +848,72 @@ select {
     transform: translateY(-25%) rotate(225deg);
 }
 
-#bookmarkFolderInputContainer {
-    position: relative;
+/* the folder picker of the bookmark import */
+#bookmarkFolderFilter,
+#bookmarkFolderTree {
+    box-sizing: border-box;
     width: min(100%, 38rem);
 }
 
-#bookmarkFolderInputContainer input {
-    position: relative;
-    z-index: 1;
-    box-sizing: border-box;
-    width: 100%;
+#bookmarkFolderTree {
+    margin-top: 8px;
+    padding: 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface-input);
+}
+
+#bookmarkFolderTree ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+#bookmarkFolderTree ul ul {
+    padding-left: 1.2em;
+}
+
+.bookmark-folder-row {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
+#bookmarkFolderTree button {
+    padding: 0.25em 0.5em;
+    border-color: transparent;
     background: transparent;
 }
 
-#massImportFromBookmarkFolderGhostText {
-    position: absolute;
-    z-index: 0;
-    top: 50%;
-    left: 0;
-    margin: 0;
-    overflow: hidden;
-    color: var(--text-muted);
-    font: inherit;
-    font-size: 0.95rem;
-    line-height: normal;
-    white-space: pre;
-    pointer-events: none;
-    transform: translateY(-50%);
+#bookmarkFolderTree button:hover {
+    background: var(--surface-raised);
 }
 
-#bookmarkFolder:placeholder-shown ~ #massImportFromBookmarkFolderGhostText,
-#massImportFromBookmarkFolderGhostText:empty {
-    display: none;
+#bookmarkFolderTree .bookmark-folder-toggle,
+.bookmark-folder-spacer {
+    flex: 0 0 2em;
+    padding-inline: 0;
+}
+
+#bookmarkFolderTree .bookmark-folder-toggle[aria-expanded="true"] {
+    transform: rotate(90deg);
+}
+
+#bookmarkFolderTree .bookmark-folder-name {
+    flex: 1;
+    justify-content: space-between;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    text-align: left;
+}
+
+#bookmarkFolderTree .bookmark-folder-name[aria-pressed="true"] {
+    border-color: var(--accent-hover-soft);
+    background: var(--accent-hover-dark);
+}
+
+.bookmark-folder-count {
+    color: var(--text-muted);
 }
 
 #bookmarkImportEmptyState {

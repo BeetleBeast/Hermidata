@@ -11,6 +11,8 @@ const GAP_MS = 1000;
 const waiting = new Set<string>();
 let queue: Promise<unknown> = Promise.resolve();
 
+const matchListeners = new Set<(id: string) => void>();
+
 const pause = () => new Promise<void>(resolve => setTimeout(resolve, GAP_MS));
 
 /** Runs lookups one at a time, with a pause after each, whoever asked for them ( a save or the backfill ) */
@@ -29,6 +31,11 @@ export function storedKeyOf(item: Pick<Hermidata, 'id' | 'title' | 'novelType'>)
     return item.title ? generateHermidataHash(item.title, item.novelType, '', false) : '';
 }
 
+/** Called when the lookup of a just-saved item found its series, after the match is stored */
+export function onSavedItemMatched(listener: (id: string) => void): void {
+    matchListeners.add(listener);
+}
+
 /**
  * Looks up the alt titles of a saved item online, in the background and without holding anything up.
  * Does nothing unless the user switched the lookup on; a failed request never reaches the caller.
@@ -37,6 +44,9 @@ export function scheduleAltTitleLookup(id: string): void {
     if (!id || waiting.has(id)) return;
     waiting.add(id);
     runAltTitleLookup(id)
+        .then(status => {
+            if (status === 'matched') for (const listener of matchListeners) listener(id);
+        })
         .catch(error => logConsoleError('[AltTitles] lookup failed:', error))
         .finally(() => { waiting.delete(id); });
 }

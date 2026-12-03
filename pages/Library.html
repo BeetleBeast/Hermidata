@@ -128,8 +128,11 @@
 
         </div>
         <div id="ChapterCompletion-filter-container" class="filter-container">
-          <h4 id="ChapterCompletion-filter-label">Minimum % of chapters read</h4>
-          <input id="ChapterCompletion-filter" class="filter-button" title="Minimum share of the newest chapter read, in percent" aria-labelledby="ChapterCompletion-filter-label" type="number" min="0" max="100" step="1" inputmode="numeric" placeholder="0–100 %" value=""/>
+          <h4 id="ChapterCompletion-filter-label">chapters read</h4>
+          <div class="percent-field">
+            <input id="ChapterCompletion-filter" title="Minimum share of the newest chapter read, in percent" aria-labelledby="ChapterCompletion-filter-label" type="number" min="0" max="100" step="1" inputmode="numeric" autocomplete="off" placeholder="0" value="">
+            <span aria-hidden="true">%</span>
+          </div>
         </div>
         <div id="ResetFilters" class="filter-container">
           <h4 id="resetFilters-label-hidden" aria-hidden="true">0</h4>

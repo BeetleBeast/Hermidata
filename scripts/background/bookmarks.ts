@@ -5,9 +5,10 @@ import { getAllHermidata, getSettings } from "../shared/db/Storage";
 import { hasRelatedBookmarkCached } from "./fuzzy";
 import { currentBookmark, setState } from "./state";
 import { updateIcon } from "./tabs";
-import { getTitleAndChapterFromUrl, TrimTitle } from "../shared/utils/StringOutput";
+import { getTitleAndChapterFromUrl, isWebBookmark, TrimTitle } from "../shared/utils/StringOutput";
 import { FolderMapping } from "../settings/build/FolderMapping";
 import { HermidataModel } from "../shared/utils/HermidataSelector";
+import type { BookmarkFolderNode } from "../shared/types/settings";
 import { SHEET_FIRST_DATA_ROW } from "../shared/sheets/sheetConfig";
 import { bookmarkTitleValues, extractTitleFromFormattedBookmark, formatBookmarkTitle } from "../shared/utils/BookmarkTitle";
 
@@ -210,12 +211,18 @@ function findNodeByTitle(node: chrome.bookmarks.BookmarkTreeNode, title: string)
     }
     return null;
 }
-/** The top-level folder with this title, or the tree root. For paths the user typed, which start at a folder's title */
-export async function getRootByTitle(title: string): Promise<string> {
-    const trees: chrome.bookmarks.BookmarkTreeNode[] = await new Promise((resolve) => chrome.bookmarks.getTree(resolve));
-    const rootNode = trees[0];
-    const folder = rootNode.children?.find(child => child.title === title && !child.url);
-    return folder?.id ?? rootNode.id;
+/** Every bookmark folder, from the top folders down, with how many web pages each holds itself */
+export async function getBookmarkFolderTree(): Promise<BookmarkFolderNode[]> {
+    const [root]: chrome.bookmarks.BookmarkTreeNode[] = await new Promise((resolve) => ext.bookmarks.getTree(resolve));
+    return toFolderNodes(root?.children ?? []);
+}
+function toFolderNodes(nodes: chrome.bookmarks.BookmarkTreeNode[]): BookmarkFolderNode[] {
+    return nodes.filter(node => !node.url).map(node => ({
+        id: node.id,
+        title: node.title || '(unnamed folder)',
+        count: node.children?.filter(child => isWebBookmark(child.url)).length ?? 0,
+        children: toFolderNodes(node.children ?? []),
+    }));
 }
 async function searchBookmarks(query: object | string): Promise<chrome.bookmarks.BookmarkTreeNode[]> {
     if (browserApi?.bookmarks?.search) {

@@ -140,7 +140,8 @@ export class FilterLogic extends Sort {
         this.AuthorSearchInput?.addEventListener('keydown', (e) => this.setupSearchBar(e, autocompleteContainer, '#Author-filter-suggestions'));
         markAsCombobox(this.AuthorSearchInput, document.querySelector<HTMLElement>('#Author-filter-suggestions'));
         // ChapterCompletionFilter
-        this.ChapterCompletionFilter?.addEventListener('input', (e) => this.applyChapterCompletionFilter(e));
+        this.ChapterCompletionFilter?.addEventListener('beforeinput', (e) => this.allowOnlyDigits(e));
+        this.ChapterCompletionFilter?.addEventListener('input', () => this.applyChapterCompletionFilter());
         // Hide autocomplete when clicking elsewhere ( once: adding it from the keydown handler stacked one per key press )
         document.addEventListener('click', (e) => {
             const target = e.target as Node;
@@ -659,10 +660,16 @@ export class FilterLogic extends Sort {
         });
         setActiveOption(items[selectedIndex]?.closest('#search-suggestions') ? this.searchInput : this.AuthorSearchInput, items, selectedIndex);
     }
-    private applyChapterCompletionFilter(e: Event) {
-        const target = e.target as HTMLInputElement;
-        const value = target.value;
-        this.filterEntries(value, 'chapter');
+    /** A number field also takes "e", signs and decimal points, none of which mean anything in a percentage */
+    private allowOnlyDigits(e: InputEvent) {
+        if (e.data && /\D/.test(e.data)) e.preventDefault();
+    }
+    private applyChapterCompletionFilter() {
+        const field = this.ChapterCompletionFilter;
+        if (!field) return;
+        if (Number(field.value) > 100) field.value = '100';
+        // together with the title and author searches, which filtering on this field alone would undo
+        this.filterInputValues();
     }
     private handleTagsSearchInput(e: Event) {
         const target = e.target as HTMLInputElement;

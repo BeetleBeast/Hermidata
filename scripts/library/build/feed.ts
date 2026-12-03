@@ -1,14 +1,16 @@
 import type { Hermidata, Settings } from "../../shared/types";
+import type { LibraryViewMode } from "../../shared/types/library";
 import { HermidataModel } from "../../shared/utils/HermidataSelector";
 import { openLink } from "../../shared/utils/StringOutput";
 import { logConsoleError } from "../../shared/utils/ErrorMessage";
 import { LibraryBuilder } from "../build";
+import { getLibraryViewMode, setLibraryViewMode } from "../../shared/db/Storage";
 
 export class feed extends LibraryBuilder {
 
     private readonly AllHermidataContainer: HTMLDivElement | null = document.querySelector('#library-entries-container');
 
-    public viewMode: 'grid' | 'list' = 'list';
+    public viewMode: LibraryViewMode = 'list';
 
     /** Loads a cover once its entry comes near the screen: the page shows its entries without waiting on every image */
     private readonly coverObserver = new IntersectionObserver(entries => this.loadCoversInView(entries), { rootMargin: '600px 0px' });
@@ -29,7 +31,18 @@ export class feed extends LibraryBuilder {
         this.buildFeedAll();
     }
 
-    public setGridViewMode(newViewMode: 'grid' | 'list'): void {
+    /** Opens the page in the view picked last time; call before `build()` */
+    public async restoreViewMode(): Promise<void> {
+        this.showViewMode(await getLibraryViewMode() ?? 'list');
+    }
+
+    /** The view the user picked: shown now and remembered for next time */
+    public setGridViewMode(newViewMode: LibraryViewMode): void {
+        this.showViewMode(newViewMode);
+        void setLibraryViewMode(newViewMode);
+    }
+
+    private showViewMode(newViewMode: LibraryViewMode): void {
         const buttons = document.querySelectorAll<HTMLButtonElement>('.viewMode-toggle');
         const currentButtonSelected = document.querySelector<HTMLButtonElement>(newViewMode === 'list' ? "#library-entries-ViewMode-list" : "#library-entries-ViewMode-grid");
 

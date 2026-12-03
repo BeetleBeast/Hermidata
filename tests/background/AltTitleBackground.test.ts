@@ -14,7 +14,7 @@ vi.mock('../../scripts/shared/db/Storage', () => ({
     saveHermidata: vi.fn(async (key: string, entry: unknown) => { store.saved.push({ key, entry }); }),
 }));
 
-import { scheduleAltTitleLookup, storedKeyOf } from '../../scripts/background/altTitles';
+import { onSavedItemMatched, scheduleAltTitleLookup, storedKeyOf } from '../../scripts/background/altTitles';
 import { generateHermidataHash } from '../../scripts/shared/utils/StringOutput';
 
 const dragonnap = { id: 203800, format: 'MANGA', title: { romaji: 'Dragon-eul Yugoehada', english: 'Dragonnap', native: null }, synonyms: ['Kidnapped Dragons'] };
@@ -95,5 +95,34 @@ describe('scheduleAltTitleLookup', () => {
 
     it('has no key for an item with neither an id nor a title', () => {
         expect(storedKeyOf({ id: '', title: '', novelType: 'Manhwa' })).toBe('');
+    });
+});
+
+describe('a saved item the lookup matches', () => {
+    it('is announced, so its feed and cover need not wait for the next feed check', async () => {
+        vi.stubGlobal('fetch', server());
+        store.enabled = true;
+        store.items.d = saved('d', 'Kidnapped Dragons');
+        const matched = vi.fn();
+        onSavedItemMatched(matched);
+
+        scheduleAltTitleLookup('d');
+
+        await vi.waitFor(() => expect(matched).toHaveBeenCalledWith('d'), { timeout: 8000 });
+        expect(store.saved).toHaveLength(1); // the match is stored before anyone is told
+    });
+
+    it('is not announced when nothing matched', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => new Response('', { status: 200 })));
+        store.enabled = true;
+        store.items.e = saved('e', 'Goblin Inc');
+        const matched = vi.fn();
+        onSavedItemMatched(matched);
+
+        scheduleAltTitleLookup('e');
+        await vi.waitFor(() => expect(store.saved).toHaveLength(1), { timeout: 8000 });
+        await new Promise(resolve => setTimeout(resolve, 20));
+
+        expect(matched).not.toHaveBeenCalled();
     });
 });

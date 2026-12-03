@@ -313,6 +313,10 @@ export function generateHermidataHash(title: string, type: AnyNovelType, url: st
 export function getFreeKey(oldKey: string, wantedKey: string, allData: Record<string, Hermidata>): string {
     return wantedKey !== oldKey && allData[wantedKey] ? oldKey : wantedKey;
 }
+/** A bookmark of a web page: not a folder ( no url ), a separator or a bookmarklet */
+export function isWebBookmark(url: string | undefined): boolean {
+    return /^https?:/i.test(url ?? '');
+}
 export function generateBookmarkId(bookmarkLabel: string) {
     return simpleHash(bookmarkLabel);
 }

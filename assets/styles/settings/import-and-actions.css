@@ -24,10 +24,6 @@
 	grid-area: btn;
 }
 
-#bookmarkFolder {
-	width: -moz-available;
-}
-
 
 /* success btns */
 #newNovelTypeBtn:hover,

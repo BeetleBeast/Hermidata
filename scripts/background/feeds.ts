@@ -12,7 +12,8 @@ import { getLatestToken, parseItems, parseFeedExtras, parseFeedXml } from "./par
 import { fetchFeedText, looksLikeHtml } from "./feedFetch";
 import { toRawFeed } from "./rawFeed";
 import { withFeedLock } from "./feedLock";
-import { kickMangaUpdatesFeeds } from "./mangaUpdatesFeedLinker";
+import { kickMangaUpdatesFeeds, linkMangaUpdatesFeedNow } from "./mangaUpdatesFeedLinker";
+import { onSavedItemMatched } from "./altTitles";
 import { removeChapterLinkedRawFeeds } from "../rss/load";
 import { getRssData, onSettingsSaved, rebuildRssCache } from "./rssCache";
 import { initRssNotificationClicks, notifyNewReleases, updateUnreadBadge } from "./rssNotify";
@@ -47,6 +48,8 @@ export function initFeedListeners(): void {
         void getRssData().then(data => updateUnreadBadge(getAllUnread(data).length));
     };
     onSettingsSaved(settingsChanged);
+    // a new series gets its feed and cover as soon as the lookup knows it, not at the next feed check
+    onSavedItemMatched(id => void linkMangaUpdatesFeedNow(id));
     ext.storage?.onChanged.addListener((changes, area) => {
         if ((area === 'sync' || area === 'local') && changes.Settings) settingsChanged();   // "local": a device that does not sync
     });
@@ -83,15 +86,19 @@ export function checkFeedsForUpdates(): Promise<void> {
     return inFlight;
 }
 
-/** "Manual sync" in the popup: at most once every 2 minutes */
-export function handleReloadRss(): true {
+/** "Manual sync" in the popup: at most once every 2 minutes. Answers when the check is done, or right away when skipped */
+export function handleReloadRss(sendResponse: (r: unknown) => void): true {
     const now = Date.now();
     if (now - lastFeedCheck < MANUAL_COOLDOWN_MS) {
         debugLog('[RSS] Skipping - already checked recently');
+        sendResponse(false);
         return true;
     }
     setState.lastFeedCheck(now);
-    void checkFeedsForUpdates().then(() => ext.runtime.sendMessage({ type: "SYNC_COMPLETED" }).catch(() => {}));
+    void checkFeedsForUpdates().then(() => {
+        sendResponse(true);
+        return ext.runtime.sendMessage({ type: "SYNC_COMPLETED" }).catch(() => {});
+    });
     return true;
 }
 

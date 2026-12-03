@@ -131,6 +131,15 @@ export interface Settings {
 }
 
 
+/** A bookmark folder as the import's folder picker shows it */
+export type BookmarkFolderNode = {
+    id: string
+    title: string
+    count: number                          // the web pages it holds itself, not those of its subfolders
+    children: BookmarkFolderNode[]
+}
+
+
 export type FolderMapping = {
     root: string                          // "Manga - Anime - Novels - TV-Series"
     statusFolders: Record<string, string> // status → folder name

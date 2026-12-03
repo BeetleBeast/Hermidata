@@ -82,12 +82,37 @@ button.filter-button:active {
     transform: none;
 }
 
-input.filter-button {
+/* a number with its unit: the box looks like the other fields, the input inside it has no look of its own */
+.percent-field {
+    display: flex;
+    align-items: center;
+    box-sizing: border-box;
     height: 36px;
+    padding-right: 12px;
+    color: var(--text-muted);
     font-size: 0.875rem;
     background: var(--bg);
     border: 1px solid var(--lib-line);
     border-radius: var(--lib-radius-sm);
+}
+.percent-field:hover {
+    border-color: var(--border);
+}
+.percent-field:focus-within {
+    border-color: var(--accent-dark);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+}
+/* by id, to win over the general input rules, also when hovered or focused */
+.percent-field #ChapterCompletion-filter {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0 4px 0 12px;
+    font-size: inherit;
+    background: transparent;
+    border: none;
+    outline: none;
+    box-shadow: none;
 }
 
 .filter-button[data-label-exclude="true"] {

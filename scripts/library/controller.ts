@@ -42,6 +42,7 @@ export class Controller {
 
     public async init() {
         // build
+        await this.feed.restoreViewMode();
         this.feed.build();
 
 

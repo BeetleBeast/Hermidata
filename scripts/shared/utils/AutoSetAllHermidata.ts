@@ -1,7 +1,7 @@
-import { findNestedFolder, getBookmarkChildren, getRootByTitle } from "../../background/bookmarks";
+import { getBookmarkChildren } from "../../background/bookmarks";
 import type { AnyNovelType, Bookmark, Hermidata, ReleaseSchedule } from "../types";
 import { HERMIDATA_VERSION } from "../constants";
-import { findByTitleOrAlt, getChapterFromTitle, generateBookmarkId, generateHermidataHash, TrimTitle } from "./StringOutput";
+import { getChapterFromTitle, generateBookmarkId, generateHermidataHash, isWebBookmark, TrimTitle } from "./StringOutput";
 
 
 export class AutoSetAllHermidata {
@@ -15,17 +15,15 @@ export class AutoSetAllHermidata {
     }
 
 
-    public async getAllPotentialHermidata(folderPath: string, rootTitle: string): Promise<Hermidata[] | null> {
-        // check if there are any bookmarks in the folder
-        const folderPaths: string[] = folderPath.split('/').filter(Boolean);
-        folderPaths.shift()?.split('/').filter(Boolean);
-        const folderId = await findNestedFolder(folderPaths, await getRootByTitle(rootTitle));
-        if (!folderId) return null;
-        const bookmarks = await this.getBookmarkChildren(folderId);
+    /**
+     * The web pages bookmarked in this folder ( not in its subfolders ) that are not saved yet
+     * @returns null when the folder holds no web pages, empty when every one of them is saved
+     */
+    public async getAllPotentialHermidata(folderId: string): Promise<Hermidata[] | null> {
+        const bookmarks = (await this.getBookmarkChildren(folderId)).filter(node => isWebBookmark(node.url));
         if (!bookmarks.length) return null;
         // check if there are any NEW hermidata  ( that haven't been stored yet ) and create new Hermidata's.
-        const newPotentialHermidatas = this.getNewHermidata(bookmarks);
-        return newPotentialHermidatas;
+        return this.getNewHermidata(bookmarks);
     }
     /**
      * @param newPotentialHermidatas - a array or a single tuple of the new Type and the hermidata that hasn't been stored yet
@@ -64,6 +62,8 @@ export class AutoSetAllHermidata {
     private getNewHermidata(bookmarks: chrome.bookmarks.BookmarkTreeNode[]): Hermidata[] {
         // 1. 
         const hermidatas: Hermidata[] = []
+        const savedTitles = this.getSavedTitleKeys();
+        const savedUrls = this.getSavedUrlKeys();
             
         for (const bookmark of bookmarks) {
             
@@ -76,12 +76,11 @@ export class AutoSetAllHermidata {
             const allPossibleIDs = this.allNovelTypes.map(type => generateHermidataHash(rawTitle, type, rawUrl));
             const allPossibleIDsIncludes = Object.keys(this.allHermidata).find(novelId => allPossibleIDs.includes(novelId));
             if (allPossibleIDsIncludes) continue;
-            // also check if there is a novel with the same title.
-            const novelFoundByID = Object.values(this.allHermidata).find(novel => novel.title === trimmedTitle);
-            if (novelFoundByID) continue;
-
-            const existingHermidata = findByTitleOrAlt(trimmedTitle, this.allHermidata);
-            if (existingHermidata) continue;
+            // the page is already stored, whatever its bookmark is called
+            if (rawUrl && savedUrls.has(AutoSetAllHermidata.urlKey(rawUrl))) continue;
+            // also check if there is a novel with the same title or alt title.
+            const titles = [trimmedTitle, TrimTitle.trimTitle(trimmedTitle, '').title];
+            if (titles.some(title => savedTitles.has(AutoSetAllHermidata.titleKey(title)))) continue;
 
             const hermidata = AutoSetAllHermidata.createNewHermidata(bookmark.title, bookmark.url, bookmark.dateAdded);
 
@@ -89,6 +88,31 @@ export class AutoSetAllHermidata {
         }
 
         return hermidatas
+    }
+    /** Every title and alt title of the stored items, as stored and trimmed */
+    private getSavedTitleKeys(): Set<string> {
+        const keys = Object.values(this.allHermidata).flatMap(novel => {
+            const url = novel.chapter.bookmarks[novel.chapter.bookmarkInUse]?.url ?? '';
+            return [novel.title, ...(novel.meta.altTitles ?? [])]
+                .filter(Boolean)
+                .flatMap(title => [title, TrimTitle.trimTitle(title, url).title])
+                .map(AutoSetAllHermidata.titleKey);
+        });
+        return new Set(keys);
+    }
+    /** The address of every marker of the stored items */
+    private getSavedUrlKeys(): Set<string> {
+        const urls = Object.values(this.allHermidata)
+            .flatMap(novel => Object.values(novel.chapter.bookmarks).map(bookmark => bookmark.url))
+            .filter(Boolean);
+        return new Set(urls.map(AutoSetAllHermidata.urlKey));
+    }
+    /** Titles that differ only in casing are the same */
+    private static titleKey(title: string): string {
+        return title.trim().toLowerCase();
+    }
+    private static urlKey(url: string): string {
+        return url.replace(/\/+$/, '');
     }
     public static releaseSchedule(history: Bookmark["history"]): ReleaseSchedule {
         // get the timestamps from the history and set in Unix time
