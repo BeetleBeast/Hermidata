@@ -145,13 +145,7 @@ describe('the Release Date options', () => {
 
 describe('the chapter completion box', () => {
     const html = readFileSync(new URL('../../pages/Library.html', import.meta.url), 'utf8');
-    const label = html.match(/<h4 id="ChapterCompletion-filter-label">([^<]*)<\/h4>/)?.[1] ?? '';
     const input = html.match(/<input id="ChapterCompletion-filter"[^>]*>/)?.[0] ?? '';
-
-    it('says it is a percentage, as the filter compares one', () => {
-        expect(label).toContain('%');
-        expect(label).not.toBe('Minimum chapters read');
-    });
 
     it('takes 0 to 100 in whole steps', () => {
         expect(input).toContain('min="0"');

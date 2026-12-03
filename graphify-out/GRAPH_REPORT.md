@@ -1,7 +1,7 @@
 # Graph Report - Hermidata  (2026-12-03)
 
 ## Corpus Check
-- 278 files · ~198,618 words
+- 278 files · ~198,590 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 3 file(s) not represented in the graph (top: (none) 3)
 
@@ -11,7 +11,7 @@
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `36eeae6f`
+- Built from commit: `2924f00f`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -161,14 +161,14 @@
 
 ## God Nodes (most connected - your core abstractions)
 1. `HermidataModel` - 186 edges
-2. `Hermidata` - 158 edges
+2. `Hermidata` - 157 edges
 3. `logConsoleError()` - 125 edges
 4. `vitest` - 117 edges
 5. `HermidataMigration` - 68 edges
 6. `HermidataSync` - 61 edges
 7. `debugLog()` - 61 edges
-8. `Settings` - 57 edges
-9. `generateHermidataHash()` - 57 edges
+8. `generateHermidataHash()` - 57 edges
+9. `Settings` - 56 edges
 10. `ReadingListController` - 49 edges
 
 ## Surprising Connections (you probably didn't know these)
@@ -180,30 +180,30 @@
   tests/library/RelatedWorks.test.ts → scripts/shared/utils/HermidataSelector.ts
 - `subscribeFor()` --calls--> `HermidataModel`  [EXTRACTED]
   tests/popup/subscribableFeed.test.ts → scripts/shared/utils/HermidataSelector.ts
-- `savedKeys()` --indirect_call--> `saveHermidata()`  [INFERRED]
-  tests/popup/updateChapterProgress.test.ts → scripts/shared/db/Storage.ts
+- `turnOn()` --calls--> `createEncryption()`  [EXTRACTED]
+  tests/sync/sync.encryption.test.ts → scripts/shared/sync/libraryCrypto.ts
 
 ## Import Cycles
-- 2-file cycle: `scripts/shared/db/Storage.ts -> scripts/shared/migration/Settings.ts -> scripts/shared/db/Storage.ts`
+- 2-file cycle: `scripts/shared/utils/HermidataSelector.ts -> scripts/shared/utils/StringOutput.ts -> scripts/shared/utils/HermidataSelector.ts`
 - 2-file cycle: `scripts/background/bookmarks.ts -> scripts/background/fuzzy.ts -> scripts/background/bookmarks.ts`
 - 2-file cycle: `scripts/background/bookmarks.ts -> scripts/background/tabs.ts -> scripts/background/bookmarks.ts`
-- 2-file cycle: `scripts/shared/utils/HermidataSelector.ts -> scripts/shared/utils/StringOutput.ts -> scripts/shared/utils/HermidataSelector.ts`
+- 2-file cycle: `scripts/shared/db/Storage.ts -> scripts/shared/migration/Settings.ts -> scripts/shared/db/Storage.ts`
 - 2-file cycle: `scripts/popup/core/ItemResolver.ts -> scripts/popup/core/Past.ts -> scripts/popup/core/ItemResolver.ts`
-- 2-file cycle: `scripts/popup/core/Past.ts -> scripts/shared/db/Storage.ts -> scripts/popup/core/Past.ts`
-- 2-file cycle: `scripts/popup/core/Past.ts -> scripts/popup/core/save.ts -> scripts/popup/core/Past.ts`
 - 2-file cycle: `scripts/shared/db/db.ts -> scripts/shared/migration/Hermidata.ts -> scripts/shared/db/db.ts`
+- 2-file cycle: `scripts/popup/core/Past.ts -> scripts/popup/core/save.ts -> scripts/popup/core/Past.ts`
+- 2-file cycle: `scripts/popup/core/Past.ts -> scripts/shared/db/Storage.ts -> scripts/popup/core/Past.ts`
 - 3-file cycle: `scripts/popup/core/Past.ts -> scripts/popup/core/save.ts -> scripts/shared/db/Storage.ts -> scripts/popup/core/Past.ts`
-- 3-file cycle: `scripts/shared/db/Storage.ts -> scripts/shared/utils/StringOutput.ts -> scripts/shared/utils/HermidataSelector.ts -> scripts/shared/db/Storage.ts`
 - 3-file cycle: `scripts/shared/db/db.ts -> scripts/shared/migration/Hermidata.ts -> scripts/shared/utils/HermidataSelector.ts -> scripts/shared/db/db.ts`
+- 3-file cycle: `scripts/shared/db/Storage.ts -> scripts/shared/utils/StringOutput.ts -> scripts/shared/utils/HermidataSelector.ts -> scripts/shared/db/Storage.ts`
 - 3-file cycle: `scripts/shared/utils/AutoSetAllHermidata.ts -> scripts/shared/utils/StringOutput.ts -> scripts/shared/utils/HermidataSelector.ts -> scripts/shared/utils/AutoSetAllHermidata.ts`
 - 3-file cycle: `scripts/background/bookmarks.ts -> scripts/shared/utils/HermidataSelector.ts -> scripts/shared/utils/AutoSetAllHermidata.ts -> scripts/background/bookmarks.ts`
 - 3-file cycle: `scripts/shared/db/Storage.ts -> scripts/shared/db/db.ts -> scripts/shared/migration/Hermidata.ts -> scripts/shared/db/Storage.ts`
-- 4-file cycle: `scripts/popup/core/Past.ts -> scripts/shared/db/Storage.ts -> scripts/shared/db/db.ts -> scripts/shared/migration/Hermidata.ts -> scripts/popup/core/Past.ts`
 - 4-file cycle: `scripts/popup/core/Past.ts -> scripts/shared/utils/StringOutput.ts -> scripts/shared/utils/HermidataSelector.ts -> scripts/shared/db/Storage.ts -> scripts/popup/core/Past.ts`
 - 4-file cycle: `scripts/popup/core/ItemResolver.ts -> scripts/shared/utils/HermidataSelector.ts -> scripts/shared/db/Storage.ts -> scripts/popup/core/Past.ts -> scripts/popup/core/ItemResolver.ts`
 - 4-file cycle: `scripts/popup/core/Past.ts -> scripts/popup/core/save.ts -> scripts/shared/utils/HermidataSelector.ts -> scripts/shared/db/Storage.ts -> scripts/popup/core/Past.ts`
-- 4-file cycle: `scripts/shared/db/Storage.ts -> scripts/shared/db/db.ts -> scripts/shared/migration/Hermidata.ts -> scripts/shared/utils/HermidataSelector.ts -> scripts/shared/db/Storage.ts`
+- 4-file cycle: `scripts/popup/core/Past.ts -> scripts/shared/db/Storage.ts -> scripts/shared/db/db.ts -> scripts/shared/migration/Hermidata.ts -> scripts/popup/core/Past.ts`
 - 4-file cycle: `scripts/shared/db/db.ts -> scripts/shared/migration/Hermidata.ts -> scripts/shared/utils/StringOutput.ts -> scripts/shared/utils/HermidataSelector.ts -> scripts/shared/db/db.ts`
+- 4-file cycle: `scripts/popup/core/save.ts -> scripts/shared/utils/HermidataSelector.ts -> scripts/shared/db/db.ts -> scripts/shared/migration/Hermidata.ts -> scripts/popup/core/save.ts`
 
 ## Hyperedges (group relationships)
 - **Library sync destination choices** — readme_browser_sync, readme_webdav_sync, readme_this_device_only [EXTRACTED 1.00]
@@ -693,23 +693,23 @@ Nodes (3): button, dot, fakeElement()
 
 ## Knowledge Gaps
 - **64 isolated node(s):** `FakeDavServer test fake`, `Nextcloud / ownCloud setup`, `Browser sync (about 100 KB quota)`, `Troubleshooting`, `cookies permission` (+59 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 794 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 793 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
 - **25 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
 - **Why does `vitest` connect `makeNovel` to `syncSettings.ts`, `MangaUpdates Feed Linker`, `Data Model Versions V1-V3`, `altTitleLookup.ts`, `scripts_library_build_filterlogic`, `Google Auth and Sheets`, `feedFetch.ts`, `getChapterFromTitle`, `libraryCrypto.ts`, `sync.encryption.test.ts`, `BookmarkImport.test.ts`, `Chapter Detection`, `subscribableHint.test.ts`, `withViewTransition`, `package.json`, `Past.ts`, `Library Item Matching`, `Hermidata Service`, `RSS Notifications`, `RssSortSelection.test.ts`, `RssLoad.test.ts`, `fixtures.ts`, `Keyboard Shortcuts`, `Reading List Ranking`, `StatusAndReleaseDateFilters.test.ts`, `Sync Backend Config`, `ConsoleMessage`, `Reading Queue`, `mangaUpdatesFeedLinker.ts`, `WebDAV Backend`, `StorageId.test.ts`, `Related Works Linking`, `BookmarkFolderPicker.test.ts`, `Novel Status Calculator`, `FilterMatching.test.ts`, `EventListenerRobustness.test.ts`, `Past Hermidata Tests`, `AltLookupSave.test.ts`, `Settings Migration`, `rssCache.ts`, `Bookmark Title Format`, `Search Autocomplete Tests`, `openLink`, `fuzzy.ts`, `feeds.ts`, `Listeners.ts`, `Subscribe Preview`, `defaultSettings`, `Fake WebDAV Server`, `MangaUpdatesFeedLinker.test.ts`, `AutoSetAllHermidata`, `Settings`, `sync.encryption.test.ts`, `classicLoading.test.ts`, `bookmarkFolderRoot.test.ts`, `Element Picker`, `details.ts`, `ItemResolver.test.ts`, `migration/index.ts`, `ImportsAndExports.test.ts`, `BrowserCompat.ts`, `rss/controller.ts`, `library/controller.ts`, `LibraryLazyRender.test.ts`, `package-source.mjs`, `sync.backend.test.ts`, `RssReloadListeners.test.ts`, `MergeRobustness.test.ts`?**
-  _High betweenness centrality (0.125) - this node is a cross-community bridge._
+  _High betweenness centrality (0.139) - this node is a cross-community bridge._
 - **What connects `FakeDavServer test fake`, `Nextcloud / ownCloud setup`, `Browser sync (about 100 KB quota)` to the rest of the system?**
   _64 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `MangaUpdates Feed Linker` be split into smaller, more focused modules?**
   _Cohesion score 0.10588235294117647 - nodes in this community are weakly interconnected._
 - **Why does `HermidataModel` connect `Hermidata Model Core` to `MangaUpdates Feed Linker`, `Data Model Versions V1-V3`, `replaceBookmark`, `altTitleLookup.ts`, `Google Auth and Sheets`, `RssBuild`, `Chapter Detection`, `IndexedDB Layer`, `Past.ts`, `BookmarkController`, `Library Item Matching`, `Hermidata Service`, `RssLoad.test.ts`, `fixtures.ts`, `Keyboard Shortcuts`, `HermidataMigration`, `Reading List Ranking`, `Shared Constants`, `StatusAndReleaseDateFilters.test.ts`, `Settings Schema Versions`, `Reading Queue`, `Popup Hermidata Controller`, `Reading List Rendering`, `BuildRSSController`, `in/main.ts`, `StorageId.test.ts`, `HermidataSelector.ts`, `Related Works Linking`, `Hermidata`, `Novel Status Calculator`, `FilterMatching.test.ts`, `EventListenerRobustness.test.ts`, `Past Hermidata Tests`, `AltLookupSave.test.ts`, `Confirm Dialogs`, `rssCache.ts`, `Bookmark Title Format`, `Bookmark Writing`, `fuzzy.ts`, `defaultSettings`, `bookmarks.ts`, `MangaUpdatesFeedLinker.test.ts`, `AutoSetAllHermidata`, `readingList.ts`, `background/messaging.ts`, `bookmarkFolderRoot.test.ts`, `Element Picker`, `details.ts`, `ItemResolver.test.ts`, `.GetLatestRssFeed`, `ImportsAndExports.test.ts`, `debugLog`, `rss/controller.ts`, `library/controller.ts`, `LibraryLazyRender.test.ts`?**
-  _High betweenness centrality (0.099) - this node is a cross-community bridge._
+  _High betweenness centrality (0.101) - this node is a cross-community bridge._
 - **Should `Data Model Versions V1-V3` be split into smaller, more focused modules?**
   _Cohesion score 0.04067321178120617 - nodes in this community are weakly interconnected._
-- **Why does `Hermidata` connect `Hermidata` to `MangaUpdates Feed Linker`, `Data Model Versions V1-V3`, `altTitleLookup.ts`, `Hermidata Model Core`, `RssBuild`, `.renderBody`, `Page Entry Points`, `HermidataSync`, `Sync Settings Handlers`, `Reading List Controller`, `IndexedDB Layer`, `Past.ts`, `Library Item Matching`, `Hermidata Service`, `RSS Notifications`, `RssLoad.test.ts`, `Migrations V3-V11`, `fixtures.ts`, `HermidataMigration`, `Reading List Ranking`, `Shared Constants`, `StatusAndReleaseDateFilters.test.ts`, `ConsoleMessage`, `Settings Schema Versions`, `Reading Queue`, `Popup Hermidata Controller`, `Reading List Rendering`, `BuildRSSController`, `in/main.ts`, `StorageId.test.ts`, `HermidataSelector.ts`, `Related Works Linking`, `makeNovel`, `Novel Status Calculator`, `FilterMatching.test.ts`, `EventListenerRobustness.test.ts`, `Past Hermidata Tests`, `AltLookupSave.test.ts`, `rssCache.ts`, `fuzzy.ts`, `defaultSettings`, `LibraryBuilder`, `AutoSetAllHermidata`, `readingList.ts`, `Settings`, `sync.ts`, `sync.encryption.test.ts`, `Element Picker`, `details.ts`, `ItemResolver.test.ts`, `migration/index.ts`, `ImportsAndExports.test.ts`, `rss/controller.ts`, `library/controller.ts`, `LibraryLazyRender.test.ts`, `MergeRobustness.test.ts`?**
-  _High betweenness centrality (0.084) - this node is a cross-community bridge._
+- **Why does `Hermidata` connect `Hermidata` to `MangaUpdates Feed Linker`, `Data Model Versions V1-V3`, `altTitleLookup.ts`, `Hermidata Model Core`, `RssBuild`, `.renderBody`, `Page Entry Points`, `HermidataSync`, `Sync Settings Handlers`, `Reading List Controller`, `IndexedDB Layer`, `Past.ts`, `Library Item Matching`, `Hermidata Service`, `RSS Notifications`, `RssLoad.test.ts`, `Migrations V3-V11`, `fixtures.ts`, `HermidataMigration`, `Reading List Ranking`, `Shared Constants`, `ConsoleMessage`, `Settings Schema Versions`, `Reading Queue`, `Popup Hermidata Controller`, `Reading List Rendering`, `BuildRSSController`, `in/main.ts`, `StorageId.test.ts`, `HermidataSelector.ts`, `Related Works Linking`, `makeNovel`, `Novel Status Calculator`, `FilterMatching.test.ts`, `EventListenerRobustness.test.ts`, `Past Hermidata Tests`, `AltLookupSave.test.ts`, `rssCache.ts`, `fuzzy.ts`, `defaultSettings`, `LibraryBuilder`, `AutoSetAllHermidata`, `readingList.ts`, `Settings`, `sync.ts`, `sync.encryption.test.ts`, `Element Picker`, `details.ts`, `ItemResolver.test.ts`, `migration/index.ts`, `ImportsAndExports.test.ts`, `rss/controller.ts`, `library/controller.ts`, `LibraryLazyRender.test.ts`, `MergeRobustness.test.ts`?**
+  _High betweenness centrality (0.068) - this node is a cross-community bridge._
 - **Should `altTitleLookup.ts` be split into smaller, more focused modules?**
   _Cohesion score 0.050915211445402904 - nodes in this community are weakly interconnected._
