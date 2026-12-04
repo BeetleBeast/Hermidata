@@ -1,8 +1,9 @@
 {
     "name": "Hermidata",
     "author": "BeetleB",
-    "description": "Track your reading and watching progress across novels, manga, and anime. Save entries with one click, manage multiple read-thoughts per title with independent bookmarks, get notified of new chapters via RSS, and optionally sync to Google Sheets.",
-    "version": "0.29.1",
+    "description": "Track reading and watching progress for novels, manga and anime: RSS chapter alerts, a library, optional sync and Google Sheets.",
+    "homepage_url": "https://github.com/BeetleBeast/Hermidata",
+    "version": "0.29.2",
     "manifest_version": 3,
     "permissions": [
         "contextMenus",
@@ -21,7 +22,10 @@
     "browser_specific_settings": {
         "gecko": {
             "id": "{8cc11236-9806-4fa0-a3fa-8bf55309a1d0}",
-            "strict_min_version": "121.0"
+            "strict_min_version": "121.0",
+            "data_collection_permissions": {
+                "required": ["none"]
+            }
         }
     },
     "oauth2": {
@@ -37,6 +41,11 @@
         "service_worker": "dist/scripts/background.js",
         "scripts": ["dist/scripts/background.js"],
         "type": "module"
+    },
+    "icons": {
+        "16": "assets/icon/icon16.png",
+        "48": "assets/icon/icon48.png",
+        "128": "assets/icon/icon128.png"
     },
     "action": {
         "default_popup": "dist/pages/popup.html",

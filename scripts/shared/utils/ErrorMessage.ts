@@ -1,5 +1,6 @@
 import { showNotice } from "../../background/notify";
 import { ext } from "./BrowserCompat";
+import { consoleLabel, debugLog } from "./Log";
 
 export type ConsoleLevel = 'log' | 'warn' | 'error' | 'none';
 export type MessageSeverity = 'info' | 'warning' | 'error';
@@ -102,29 +103,17 @@ abstract class Messaging {
     }
 
     private sendToConsole(): void {
-        if (this.options.consoleLevel === 'none') {
-            return;
-        }
-
-        const label = this.options.consoleLevel.toUpperCase();
-        const color = this.options.consoleLevel === 'error'
-            ? '#b42318'
-            : this.options.consoleLevel === 'warn'
-                ? '#b54708'
-                : '#175cd3';
-        const style = `background: ${color}; color: #fff; font-weight: bold; padding: 2px 5px; border-radius: 3px;`;
-        const resetStyle = 'color: inherit; background: transparent;';
-        const output = [`%c[Hermidata] ${label}%c`, style, resetStyle, this.message, ...(this.options.details ?? [])];
+        const details = this.options.details ?? [];
 
         switch (this.options.consoleLevel) {
             case 'log':
-                console.log(...output);
+                debugLog(this.message, ...details);
                 break;
             case 'warn':
-                console.warn(...output);
+                console.warn(...consoleLabel('warn'), this.message, ...details);
                 break;
             case 'error':
-                console.error(...output);
+                console.error(...consoleLabel('error'), this.message, ...details);
                 break;
         }
     }

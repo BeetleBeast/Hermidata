@@ -1,6 +1,7 @@
+import { debugLog } from "../shared/utils/Log";
 import { getGoogleSheetURL, getSettings } from "../shared/db/Storage";
 import { appendRange, classifySheetCheck, dataRange, extractSpreadsheetId, resolveSheetName, rowRange } from "../shared/sheets/sheetConfig";
-import type { InputArraySheetType, SheetCheck } from "../shared/types/index";
+import type { InputArraySheetType, ReadStatusChanged, SheetCheck } from "../shared/types/index";
 import type { HermidataModel } from "../shared/utils/HermidataSelector";
 import { clearToken, getToken } from "./auth";
 import { shouldReplaceOrBlock } from "./bookmarks";
@@ -69,26 +70,28 @@ async function withFreshToken<T>(call: (token: string) => Promise<T>): Promise<T
     }
 }
 
-export function writeToSheet(hermidata: HermidataModel): Promise<void> {
-    return withFreshToken(token => writeRow(token, hermidata));
+export function writeToSheet(hermidata: HermidataModel, statusIsDefault = false): Promise<void> {
+    return withFreshToken(token => writeRow(token, hermidata, statusIsDefault));
 }
 
-async function writeRow(token: string, hermidata: HermidataModel): Promise<void> {
+async function writeRow(token: string, hermidata: HermidataModel, statusIsDefault: boolean): Promise<void> {
     const dataArray = hermidata.toInputArraySheetRow();
     const target = await resolveTarget();
     const rows = await readSheet(token, target);
 
-    const decision = shouldReplaceOrBlock(dataArray, rows, true);
+    // column E is the read status
+    const statusChanged: ReadStatusChanged | undefined = statusIsDefault ? undefined : i => rows[i][4] !== dataArray[4];
+    const decision = shouldReplaceOrBlock(dataArray, rows, true, statusChanged);
 
     if (decision.action === "append") {
         await appendRow(token, target, dataArray);
-        console.log("Added new entry.", dataArray);
+        debugLog("Added sheet entry.");
     } else if (decision.action === "replace") {
         if (!decision.rowIndex) throw new Error("Row index not found.");
         await updateRow(token, target, decision.rowIndex, dataArray);
-        console.log("Replaced/updated entry.", dataArray);
+        debugLog("Replaced sheet entry.");
     } else {
-        console.log("Skipping entry.");
+        debugLog("Skipping sheet entry.");
     }
 
 }

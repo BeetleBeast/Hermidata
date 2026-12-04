@@ -85,6 +85,7 @@ export type {
     ShouldReplaceOrBlockReturn,
     ShouldBlockReturn,
     ShouldReplaceReturn,
+    ReadStatusChanged,
 
     PotentialSameHermidata,
 

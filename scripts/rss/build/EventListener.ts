@@ -1,3 +1,4 @@
+import { debugLog } from "../../shared/utils/Log";
 import { customConfirm, customPrompt } from "../../popup/frontend/confirm";
 import { ext } from "../../shared/utils/BrowserCompat";
 import { openLink, generateHermidataHash, getFreeKey, TrimTitle } from "../../shared/utils/StringOutput";
@@ -125,7 +126,6 @@ export class EventListener extends RssBuild {
             const title = item.querySelector(`.${nameClass}`)
             if (!title) throw new Error('title not found');
             navigator.clipboard.writeText(title.textContent.trim());
-            console.log("Copied:", title.textContent.trim());
         }
     }
     
@@ -169,10 +169,7 @@ export class EventListener extends RssBuild {
         if (!target) return;
         // find id of list item
         const item = this.getNotificationItem(target);
-        if (!item) {
-            console.log('isn\'t a notification item');
-            return;
-        }
+        if (!item) return;
         item.remove();
         refreshNotificationSection();
         const hashItem = this.GetHashItem(item);
@@ -185,10 +182,7 @@ export class EventListener extends RssBuild {
     private async pickElement(target: HTMLDivElement | null) {
         if (!target) return;
         const item = this.getEntriesItem(target)
-        if (!item) {
-            console.log('isn\'t a entries item');
-            return;
-        }
+        if (!item) return;
         const hashItem = this.GetHashItem(item);
         const stored = this.AllHermidata[hashItem];
         if (!stored) {
@@ -214,10 +208,7 @@ export class EventListener extends RssBuild {
     private async addAltTitle(target: HTMLDivElement | null) {
         if (!target) return;
         const item = this.getEntriesItem(target)
-        if (!item) {
-            console.log('isn\'t a entries item');
-            return;
-        }
+        if (!item) return;
         const hashItem = this.GetHashItem(item);
         const stored = this.AllHermidata[hashItem];
         if (!stored) {
@@ -238,15 +229,12 @@ export class EventListener extends RssBuild {
         // Save to storage
         await this.db.saveHermidata(hashItem, entry.toJSON());
     
-        console.log(`[Hermidata] Added alt title "${trimmed}" for ${entry.title}`);
+        debugLog(`Added alt title "${trimmed}" for ${entry.title}`);
     }
     private async RenameItem(target: HTMLDivElement | null): Promise<void> {
         if (!target) return;
         const item = this.getEntriesItem(target)
-        if (!item) {
-            console.log('isn\'t a entries item');
-            return;
-        }
+        if (!item) return;
         const oldKey = this.GetHashItem(item);
         const stored = this.AllHermidata[oldKey];
         if (!stored) {
@@ -255,10 +243,7 @@ export class EventListener extends RssBuild {
         }
         const oldData = new HermidataModel(stored);
         const newTitle = await customPrompt(`Renaming to:`, {defaultValue: oldData.title});
-        if (!newTitle || newTitle.trim() === oldData.title.trim()) {
-            console.log("Rename canceled or unchanged");
-            return;
-        }
+        if (!newTitle || newTitle.trim() === oldData.title.trim()) return;
         // Generate new key and object
         // never move onto a key another item holds ( a separate same-titled item keeps its own id )
         const newKey = getFreeKey(oldKey, generateHermidataHash(newTitle, oldData.novelType, oldData.GetUrl(), false), this.AllHermidata);
@@ -284,22 +269,19 @@ export class EventListener extends RssBuild {
         if (titleEl) titleEl.textContent = newTitle;
         item.dataset.hashKey = newKey; // the key lives in data-hash-key ( GetHashItem ), not in the class
     
-        console.log(`[Hermidata] Renamed "${oldData.title}" → "${newTitle}"`);
+        debugLog(`Renamed "${oldData.title}" → "${newTitle}"`);
         await this.reloadContent(getElement<HTMLDivElement>("#RSS-Notification")!, getElement<HTMLDivElement>("#All-RSS-entries")!)
     }
     
     private async remove(target: HTMLDivElement | null) {
         if (!target) return;
         const item = this.getEntriesItem(target)
-        if (!item) {
-            console.log('isn\'t a entries item');
-            return;
-        }
+        if (!item) return;
         const hashItem = this.GetHashItem(item);
         const toBeRemovedItem = this.AllHermidata[hashItem]
         const confirmation = await customConfirm(`are you sure you want to remove ${toBeRemovedItem.title}`, {accept: 'Remove', reject: 'Cancel'});
         if ( confirmation) {
-            console.warn(`Removing item ${Object.values(toBeRemovedItem)}`)
+            debugLog(`Removing ${toBeRemovedItem.title}`)
             delete this.AllHermidata[hashItem]
             await this.db.removeHermidata(hashItem)
         }
@@ -308,7 +290,6 @@ export class EventListener extends RssBuild {
     
     private async unsubscribe(target: HTMLDivElement | null) {
         if (!target) return;
-        console.log("Unsubscribed from", target);
         const item = this.getEntriesItem(target) || this.getNotificationItem(target);
         if (!item || !target) return;
         const hashItem = this.GetHashItem(item);
@@ -322,9 +303,7 @@ export class EventListener extends RssBuild {
         const confirmation = await customConfirm(`are you sure you want to Unsubscribe to ${entry.title}`, {accept: 'Unsubscribe', reject: 'Cancel'});
         if ( !confirmation) return;
 
-        console.log('un-link RSS to extension')
         await this.unLinkRSSFeed(entry);
-        console.log('reloading notification')
         await this.reloadContent(NotificationSection, AllItemSection)
     }
     private async unLinkRSSFeed(entry: HermidataModel) {

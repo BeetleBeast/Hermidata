@@ -1,3 +1,4 @@
+import { debugLog } from "../utils/Log";
 import { logConsoleError } from "../utils/ErrorMessage";
 import { ext } from '../utils/BrowserCompat';
 import { getHermidataByKey, putHermidata, deleteHermidata,
@@ -28,6 +29,7 @@ import { DEFAULT_TAGS, defaultSettings } from '../constants';
 import type { AllSortsType as LibraryAllSortsType } from '../../library/build/filter';
 import type { Filters as LibraryFilters } from '../../library/build/filterLogic';
 import type { HermidataImageSource, OnlyPlainHermidata } from '../types/popup';
+import type { LibraryViewMode } from '../types/library';
 
 
 // ============================================================
@@ -50,7 +52,7 @@ export async function saveHermidata(key: string, entry: OnlyPlainHermidata ): Pr
         pushToSync(entry)           // push to storage.sync for other devices
 
         PastHermidata.invalidateCache();
-        console.log(`[HermidataV3] Saved ${entry.title}`);
+        debugLog(`[HermidataV3] Saved ${entry.title}`);
         return entry;
     } catch (err) {
         logConsoleError('[Storage] saveHermidata:', err);
@@ -127,11 +129,11 @@ export async function moveHermidata(oldKey: string, newKey: string, entry: OnlyP
             await updateImageKey(oldKey, newKey); // move associated images to new key
             removeFromSync(oldKey)        // remove old key from sync
             await retargetLinks(oldKey, newKey); // linked items follow it to its new id
-            console.log(`Migrated from ${oldKey} → ${newKey}`);
+            debugLog(`Migrated from ${oldKey} → ${newKey}`);
         }
 
         PastHermidata.invalidateCache();
-        console.log(`[HermidataV3] Updated ${entry.title}`);
+        debugLog(`[HermidataV3] Updated ${entry.title}`);
         return entry;
     } catch (err) {
         logConsoleError('[Storage] moveHermidata:', err);
@@ -146,7 +148,7 @@ export async function removeHermidata(id: string): Promise<void> {
         await retargetLinks(id, null); // other entries forget it
 
         PastHermidata.invalidateCache();
-        console.log(`[HermidataV3] Removed ${id}`);
+        debugLog(`[HermidataV3] Removed ${id}`);
     } catch (err) {
         logConsoleError('[Storage] removeHermidata:', err);
     }
@@ -204,7 +206,6 @@ export async function getAllHermidata(): Promise<Record<string, OnlyPlainHermida
         const all = await dbGetAllHermidata();
         const count = Object.keys(all).length;
         if (count === 0) console.warn('[Storage] No Hermidata entries found.');
-        else console.log(`[Storage] Total entries: ${count}`);
         return all;
     } catch (err) {
         logConsoleError('[Storage] getAllHermidata:', err);
@@ -223,12 +224,12 @@ export async function saveAllHermidata(entries: OnlyPlainHermidata[]): Promise<v
     await putAllHermidata(entries);
     pushToSync();
     PastHermidata.invalidateCache();
-    console.log(`[Storage] saved ${entries.length} edited entries`);
+    debugLog(`[Storage] saved ${entries.length} edited entries`);
 }
 /** Writes entries as they are, without stamping or syncing them. Rejects when the write fails */
 export async function setAllHermidata(hermidata: OnlyPlainHermidata[]): Promise<void> {
     await putAllHermidata(hermidata);
-    console.log(`[Storage] set ${hermidata.length} total entries`);
+    debugLog(`[Storage] set ${hermidata.length} total entries`);
 }
 // ============================================================
 // Tags
@@ -378,7 +379,7 @@ export async function getSettings(): Promise<Settings> {
         const local = await dbGetSettings();
         if (local) return local;
 
-        console.log('[Storage] Settings not found in IndexedDB, falling back to storage.sync');
+        debugLog('[Storage] Settings not found in IndexedDB, falling back to storage.sync');
 
         // Fall back to storage.sync for users not yet migrated
         return await new Promise<Settings>((resolve, reject) => {
@@ -399,7 +400,7 @@ export async function setSettings(settings: Settings): Promise<void> {
         const { kind } = await loadSyncConfig(ext.storage.local);
         if (kind === 'local') await ext.storage.local.set({ Settings: settings });   // same change event, but never synced
         else await ext.storage.sync.set({ Settings: settings });                      // sync for cross-device
-        console.log('[Storage] Settings saved');
+        debugLog('[Storage] Settings saved');
     } catch (err) {
         logConsoleError('[Storage] setSettings:', err);
     }
@@ -417,7 +418,7 @@ export async function resetSettings(): Promise<void> {
         else {
             logConsoleError('[Storage] resetSettings: wrong version');
             await putSettings(defaultSettings);                            // IndexedDB
-            console.log('[Storage] Settings reset');
+            debugLog('[Storage] Settings reset');
         }
     } catch (err) {
         logConsoleError('[Storage] resetSettings:', err);
@@ -437,7 +438,7 @@ export async function migrateSettings(_settings: Settings | undefined = undefine
         if (settingsVersion < latestVersion || !settingsVersion) {
             logConsoleError('[Storage] migrateSettings: wrong version');
             await SettingsMigration.migrateSettingsToLatest(settings as unknown, settingsVersion);
-            console.log('[Storage] Settings migrated');
+            debugLog('[Storage] Settings migrated');
         }
     } catch (err) {
         logConsoleError('[Storage] migrateSettings:', err);
@@ -575,6 +576,34 @@ export async function setLastLibraryFilters(lastFilter: LibraryFilters): Promise
         });
     } catch (err) {
         logConsoleError('[Storage] setLastLibraryFilters:', err);
+        return false;
+    }
+}
+
+export async function getLibraryViewMode(): Promise<LibraryViewMode | undefined> {
+    try {
+        return await new Promise<LibraryViewMode | undefined>((resolve, reject) => {
+            ext.storage.local.get('libraryViewMode', (result: { libraryViewMode?: LibraryViewMode }) => {
+                if (ext.runtime.lastError) return reject(new Error(ext.runtime.lastError.message));
+                resolve(result?.libraryViewMode);
+            });
+        });
+    } catch (err) {
+        logConsoleError('[Storage] getLibraryViewMode:', err);
+        return undefined;
+    }
+}
+
+export async function setLibraryViewMode(libraryViewMode: LibraryViewMode): Promise<boolean> {
+    try {
+        return await new Promise<boolean>((resolve, reject) => {
+            ext.storage.local.set({ libraryViewMode }, () => {
+                if (ext.runtime.lastError) return reject(new Error(ext.runtime.lastError.message));
+                resolve(true);
+            });
+        });
+    } catch (err) {
+        logConsoleError('[Storage] setLibraryViewMode:', err);
         return false;
     }
 }

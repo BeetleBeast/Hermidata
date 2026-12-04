@@ -1,3 +1,4 @@
+import { debugLog, debugGroup, debugGroupEnd } from "../utils/Log";
 import { ext } from "../utils/BrowserCompat";
 
 /** How full storage.sync is, logged with a warning near the limit ( the popup checks this ). */
@@ -11,11 +12,10 @@ export async function checkSyncQuota(): Promise<void> {
     const max_bytes = getMaxByteCount();
     const max_bytes_per_item = getMaxByteCountPerItem();
     // 3. log current usage
-    console.group('[Sync] Current usage');
-    
-    console.log(`[Sync] Used ${used_Items} of ${max_items} items (${Math.round(used_Items / max_items * 100)}%)`);
-    console.log(`[Sync] Used ${used_bytes} of ${max_bytes} bytes (${Math.round( used_bytes / max_bytes * 100)}%)`);
-    console.log(`[Sync] Used ${used_bytes_per_item} of ${max_bytes_per_item} bytes per item (${Math.round( used_bytes_per_item / max_bytes_per_item * 100)}%)`);
+    debugGroup('[Sync] Current usage');
+    debugLog(`[Sync] Used ${used_Items} of ${max_items} items (${Math.round(used_Items / max_items * 100)}%)`);
+    debugLog(`[Sync] Used ${used_bytes} of ${max_bytes} bytes (${Math.round( used_bytes / max_bytes * 100)}%)`);
+    debugLog(`[Sync] Used ${used_bytes_per_item} of ${max_bytes_per_item} bytes per item (${Math.round( used_bytes_per_item / max_bytes_per_item * 100)}%)`);
     // 4. warn if close to limit
 
     if (
@@ -24,7 +24,7 @@ export async function checkSyncQuota(): Promise<void> {
         used_bytes_per_item > (max_bytes_per_item * 0.9)
     ) console.warn('[Sync] Approaching sync storage limit')
 
-    console.groupEnd();
+    debugGroupEnd();
 }
 function getMaxItemsCount(): number {
     const MAX = ext.storage.sync.MAX_ITEMS ?? 512;

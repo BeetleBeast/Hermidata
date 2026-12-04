@@ -1,11 +1,12 @@
-import { browserApi, ext } from "../../shared/utils/BrowserCompat";
+import { ext } from "../../shared/utils/BrowserCompat";
 import type { AnyNovelType, AnyReadStatus, Hermidata, RawFeed } from "../../shared/types";
 import type { quickBackup, Settings } from "../../shared/types/settings"
 import { getElement } from "../../shared/utils/Selection";
 
 import { Build } from "../build";
 import { AutoSetAllHermidata } from "../../shared/utils/AutoSetAllHermidata";
-import { levenshteinDistance } from "../../popup/core/Past";
+import { getBookmarkFolderTree } from "../../background/bookmarks";
+import { BookmarkFolderPicker } from "./BookmarkFolderPicker";
 import { generateHermidataHash, normalizeTag, TrimTitle } from "../../shared/utils/StringOutput";
 import { HermidataModel } from "../../shared/utils/HermidataSelector";
 import { ErrorMessage, Message } from "../../shared/utils/ErrorMessage";
@@ -17,16 +18,13 @@ export class ImportsAndExports extends Build {
 
     private finalAllHermidatas: Record<string, Hermidata> = {};
 
-    private massImportFromBookmarkFolderSuggestion: string | null = null;
-    private allAbsPath: string[] = [];
+    private folderPicker: BookmarkFolderPicker | null = null;
 
     private readonly massImportFromBookmarkFolderBtn = getElement<HTMLButtonElement>("#massImportFromBookmarkFolderBtn");
     private readonly massImportFromBookmarkFolderCheckContainer = getElement<HTMLTableSectionElement>("#massImportFromBookmarkFolderCheckContainer");
     private readonly massImportFromBookmarkFolderTable = getElement<HTMLTableElement>("#massImportFromBookmarkFolderContainer");
     private readonly bookmarkImportEmptyState = getElement<HTMLParagraphElement>("#bookmarkImportEmptyState");
-    private readonly massImportFromBookmarkFolder = getElement<HTMLInputElement>("#bookmarkFolder");
     private readonly massImportFromBookmarkFolderSaveAllBtn = getElement<HTMLButtonElement>("#massImportFromBookmarkFolder-saveAllBtn");
-    private readonly massImportFromBookmarkFolderGhostText = getElement<HTMLParagraphElement>("#massImportFromBookmarkFolderGhostText");
     private readonly massImportFromBookmarkFolderStatus = getElement<HTMLDivElement>("#massImportFromBookmarkFolderStatus");
     private eventsBound = false;
 
@@ -76,6 +74,17 @@ export class ImportsAndExports extends Build {
         }
 
         this.bindEvents();
+        await this.showBookmarkFolders();
+    }
+
+    /** Read again on every visit: folders may have been added or moved meanwhile */
+    private async showBookmarkFolders(): Promise<void> {
+        if (!this.folderPicker) return;
+        try {
+            this.folderPicker.show(await getBookmarkFolderTree());
+        } catch (error) {
+            this.reportImportError("Could not read your bookmark folders.", error);
+        }
     }
     
     private bindEvents() {
@@ -99,34 +108,12 @@ export class ImportsAndExports extends Build {
         this.massImportFromBookmarkFolderBtn?.addEventListener("click", () => this.massImportFromBookmarkFolderBtnClick());
         this.massImportFromBookmarkFolderSaveAllBtn?.addEventListener("click", () => this.massImportFromBookmarkFolderSaveAllBtnClick());
 
-        // add ghost text on change
-        this.massImportFromBookmarkFolder?.addEventListener('input', async () => {
-            const rule = this.massImportFromBookmarkFolder?.value.trim();
-            const ghostText = this.massImportFromBookmarkFolderGhostText;
-            if (!ghostText) return;
-            ghostText.textContent = '';
-            this.massImportFromBookmarkFolderSuggestion = null;
-            if (!rule) return;
-            const completeSuggestions = await this.getSuggestions(rule);
-            if (this.massImportFromBookmarkFolder?.value.trim() !== rule) return;
-            const fullSuggestion = completeSuggestions.length > 0 ? completeSuggestions[0] : null;
-            if (fullSuggestion) {
-                const suggestion = this.cutSuggestion(fullSuggestion, rule);
-                this.massImportFromBookmarkFolderSuggestion = suggestion;
-                this.massImportFromBookmarkFolderGhostText.textContent = suggestion;
-                this.positionGhostText(rule);
-            }
-        });
-        // Tab, Enter or → ( at the end of the text ) take the ghost text; without one the key does what it always does
-        this.massImportFromBookmarkFolder?.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') {
-                this.massImportFromBookmarkFolderSuggestion = null;
-                this.massImportFromBookmarkFolderGhostText!.textContent = '';
-                return;
-            }
-            const takesSuggestion = e.key === 'Tab' || e.key === 'Enter' || (e.key === 'ArrowRight' && this.isCaretAtEnd());
-            if (takesSuggestion && this.setGhostTextForCustomRule()) e.preventDefault();
-        });
+        const folderTree = getElement<HTMLDivElement>("#bookmarkFolderTree");
+        const folderFilter = getElement<HTMLInputElement>("#bookmarkFolderFilter");
+        const selectedFolder = getElement<HTMLParagraphElement>("#bookmarkFolderSelected");
+        if (folderTree && folderFilter && selectedFolder) this.folderPicker = new BookmarkFolderPicker(folderTree, folderFilter, selectedFolder);
+        // Enter in the filter must not send the form, which would reload the page
+        getElement("#bookmarkImportForm")?.addEventListener("submit", (e) => e.preventDefault());
 
         if (this.devMode) {
             getElement("#exportRSSBtn")?.addEventListener("click", () => this.exportRSSBtn() );
@@ -136,114 +123,6 @@ export class ImportsAndExports extends Build {
             getElement("#importSyncDataBtn")?.addEventListener("change", (e) => this.importSyncData(e));
             getElement("#deleteSyncDataBtn")?.addEventListener("click", () => this.deleteSyncData());
         }
-    }
-    private async getAllPossiblePathsFromBackground(rootPath: string | null): Promise<string[] | null> {
-        const result = new Promise<string[] | null>((resolve, reject) => {
-            ext.runtime.sendMessage({ type: 'GET_ALL_POSSIBLE_PATHS', data: rootPath }, (response: { data: string[] }) => {
-                if (ext.runtime.lastError) reject(new Error(ext.runtime.lastError.message));
-                else resolve(response.data ?? null);
-            });
-        });
-        return result;
-    }
-    private async getAllPossiblePaths(): Promise<string[] | null> {
-        // Implementation for getting all possible paths
-        const rootPath = this.getBrowserRoot();
-        // send request to background
-        return await this.getAllPossiblePathsFromBackground(rootPath);
-    }
-    // Remake suggestions
-    private async getSuggestions(input: string, limit = 1): Promise<string[]> {
-        if (!input.trim()) return [];
-        
-        if (this.allAbsPath.length === 0) {
-            // Populate allAbsPath with all possible folder names from typeAliases and statusFolders
-            const allPossiblePaths = await this.getAllPossiblePaths();
-            if (allPossiblePaths) this.allAbsPath = allPossiblePaths;
-            else return [];
-        }
-
-        const normalized = input.toLowerCase().trim();
-
-        const allPathValues = Array.from(this.allAbsPath)
-        
-        // Exact match first
-        const exact = allPathValues.filter(tag => 
-            tag.toLowerCase() === normalized
-        );
-        
-        // Starts with
-        const startsWith = allPathValues.filter(tag => 
-            tag.toLowerCase().startsWith(normalized) &&
-            !exact.includes(tag)
-        );
-        
-        // Contains
-        const contains = allPathValues.filter(tag => 
-            tag.toLowerCase().includes(normalized) && 
-            !exact.includes(tag) && 
-            !startsWith.includes(tag)
-        );
-        
-        // Fuzzy match (Levenshtein distance)
-        const fuzzy = allPathValues
-            .filter(path => !exact.includes(path) && !startsWith.includes(path) && !contains.includes(path))
-            .map(path => ({
-                path,
-                distance: levenshteinDistance(normalized, path.toLowerCase())
-            }))
-            .filter(({ distance }) => distance <= 3) // Max 3 character difference
-            .sort((a, b) => a.distance - b.distance)
-            .map(({ path }) => path);
-        
-        return [...exact, ...startsWith, ...contains, ...fuzzy].slice(0, limit);
-    }
-    private cutSuggestion(suggestion: string, rule: string): string {        
-        // Normalize rule to ensure it doesn't end with /
-        const normalizedRule = rule.endsWith('/') ? rule.slice(0, -1) : rule;
-        
-        // Check if suggestion starts with the rule
-        if (!suggestion.startsWith(normalizedRule)) return suggestion;
-        
-        // Get the part after the rule
-        const afterRule = suggestion.slice(normalizedRule.length);
-        
-        // Split and get first segment after rule
-        const segments = afterRule.split('/').filter(s => s.length > 0);
-        
-        if (segments.length === 0) return normalizedRule + '/';
-
-        // if normalizedRule is only a section of the suggestion, don't add a trailing slash
-        const firstSegment = suggestion.at(normalizedRule.length) === '/' ? '/' + segments[0] : segments[0];
-        
-        // Return rule + first directory after it
-        return normalizedRule + firstSegment + '/';
-    }
-    private isCaretAtEnd(): boolean {
-        const input = this.massImportFromBookmarkFolder;
-        return !!input && input.selectionStart === input.value.length;
-    }
-    /** @returns whether a suggestion was taken */
-    private setGhostTextForCustomRule(): boolean {
-        if (!this.massImportFromBookmarkFolderSuggestion) return false;
-        const rule = this.massImportFromBookmarkFolder?.value.trim();
-        const ghostText = this.massImportFromBookmarkFolderGhostText;
-        if (!rule || !ghostText) return false;
-        this.massImportFromBookmarkFolderGhostText.textContent = "";
-        this.massImportFromBookmarkFolder!.value = this.massImportFromBookmarkFolderSuggestion;
-        this.massImportFromBookmarkFolderSuggestion = null;
-        this.updateBookmarkImportState();
-        return true;
-    }
-    private positionGhostText(value: string) {
-        const input = this.massImportFromBookmarkFolder;
-        const ghost = this.massImportFromBookmarkFolderGhostText;
-        if (!input || !ghost || !value) return;
-        const context = document.createElement('canvas').getContext('2d');
-        if (!context) return;
-        context.font = getComputedStyle(input).font;
-        const padding = Number.parseFloat(getComputedStyle(input).paddingLeft) || 0;
-        ghost.style.left = `${padding + context.measureText(value).width}px`;
     }
     private updateBookmarkImportState() {
         const hasRows = Boolean(this.massImportFromBookmarkFolderCheckContainer?.children.length);
@@ -728,19 +607,19 @@ export class ImportsAndExports extends Build {
         const settings = await this.db.getSettings();
         const allNovelTypes = settings.ContentTypesAndStatuses.TYPE_OPTIONS;
         
-        // get folder path
-        const folderPath = this.massImportFromBookmarkFolder?.value.trim() ?? null;
-        if (!folderPath) {
-            this.temporaryStatus("Enter a bookmark folder path first.", this.massImportFromBookmarkFolderStatus);
+        const folderId = this.folderPicker?.selectedId;
+        if (!folderId) {
+            this.temporaryStatus("Choose a bookmark folder first.", this.massImportFromBookmarkFolderStatus);
             this.updateBookmarkImportState();
             return;
         }
         this.temporaryStatus("Searching bookmarks...", this.massImportFromBookmarkFolderStatus);
         // get all potential hermidata
         const importFromBookmarkFolder = new AutoSetAllHermidata(allHermidata, allNovelTypes);
-        const newHermidatas = await importFromBookmarkFolder.getAllPotentialHermidata(folderPath, this.getBrowserRoot());
+        const newHermidatas = await importFromBookmarkFolder.getAllPotentialHermidata(folderId);
         if (!newHermidatas?.length) {
-            this.temporaryStatus("No new bookmarks were found in that folder.", this.massImportFromBookmarkFolderStatus);
+            const nothingNew = newHermidatas ? "Every bookmark in that folder is already in your library." : "That folder has no web bookmarks of its own.";
+            this.temporaryStatus(nothingNew, this.massImportFromBookmarkFolderStatus);
             this.updateBookmarkImportState();
             return;
         }
@@ -869,12 +748,6 @@ export class ImportsAndExports extends Build {
         // save
         return this.saveAllHermidatas(hermidatas);
     }
-    private getBrowserRoot() {
-        const BrowserRoot = browserApi !== undefined && navigator.userAgent.includes("Firefox") ? "Bookmarks Menu" : "Bookmarks";
-        return BrowserRoot;
-    }
-
-
     /** @returns how many items were not imported because they are already stored */
     private async saveAllHermidatas(hermidata: Record<string, Hermidata>): Promise<number> {
         // Get existing storage

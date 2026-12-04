@@ -31,7 +31,8 @@
             <div role="heading" aria-level="2" class="nav-group-title">Library organization</div>
             <button id="openContentTypes_Statuses" class="openLink nav-item" data-active="false" type="button">Content Types & Statuses</button>
             <button id="openTagManagement" class="openLink nav-item" data-active="false" type="button">Tag Management</button>
-            <button id="openFolderMapping" class="openLink nav-item" data-active="false" type="button">Folder Mapping</button>
+            <button id="openFolderMapping" class="openLink nav-item" data-active="false" type="button" aria-describedby="folderMappingUnavailable">Folder Mapping</button>
+            <p id="folderMappingUnavailable" class="nav-item-reason" hidden>Needs the "Browser bookmark" save target. Turn it on under Extension Behavior.</p>
             <div role="heading" aria-level="2" class="nav-group-title">Data</div>
             <button id="openImport_Export" class="openLink nav-item" data-active="false" type="button">Import & Export</button>
             <button id="openBrowserBookmarkImport" class="openLink nav-item" data-active="false" type="button">Import from Browser bookmarks</button>
@@ -457,7 +458,7 @@
                 <div class="setting">
                     <div class="setting-text">
                         <label for="enableAutoReadingList">Rank the reading list automatically</label>
-                        <p>Show what to read today: titles with a new chapter come first, then the ones you are still catching up on. A title leaves the list when you have read up to it, and returns with the next release. You can pin a title to a position. Needs an RSS feed linked to the title. Off by default; your manual queue is kept.</p>
+                        <p>Show what to read today: titles with a new chapter come first, then the ones you are still catching up on. A title leaves the list when you have read up to it, and returns with the next release. You can pin a title to a position. Needs an RSS feed linked to the title.</p>
                     </div>
                     <input id="enableAutoReadingList" class="switch" type="checkbox" role="switch" title="Rank the reading list automatically">
                 </div>
@@ -467,7 +468,7 @@
                 <div class="setting">
                     <div class="setting-text">
                         <label for="enableAltTitleLookup">Look up alt titles online</label>
-                        <p>Ask AniList and MangaUpdates for the other names of a saved title, so a feed that uses a different name is not treated as a duplicate. Only the title is sent. Off by default.</p>
+                        <p>Ask AniList and MangaUpdates for the other names of a saved title, so a feed that uses a different name is not treated as a duplicate. Only the title is sent.</p>
                     </div>
                     <input id="enableAltTitleLookup" class="switch" type="checkbox" role="switch" title="Look up alt titles online">
                 </div>
@@ -480,7 +481,7 @@
                     <div class="setting">
                         <div class="setting-text">
                             <label for="enableMangaUpdatesFeeds">Follow new chapters on MangaUpdates</label>
-                            <p>Link the free MangaUpdates release feed to titles the lookup matched, so you hear about new chapters even when your reading site has no feed. Needs "Look up alt titles online". Off by default.</p>
+                            <p>Link the free MangaUpdates release feed to titles the lookup matched, so you hear about new chapters even when your reading site has no feed. A new title is linked, and gets a cover if it has none, as soon as it is saved and matched.</p>
                         </div>
                         <input id="enableMangaUpdatesFeeds" class="switch" type="checkbox" role="switch" title="Follow new chapters on MangaUpdates" disabled>
                     </div>
@@ -496,7 +497,7 @@
                 <div class="setting">
                     <div class="setting-text">
                         <label for="enableAutoSubscribe">Auto-subscribe bookmarks</label>
-                        <p>Automatically subscribe to bookmarked novels.</p>
+                        <p>Automatically subscribe to bookmarked novels you have visited.</p>
                     </div>
                     <input id="enableAutoSubscribe" class="switch" type="checkbox" role="switch" title="Enable Auto-subscribe Bookmarks">
                 </div>
@@ -903,17 +904,16 @@
         <section class="section-content BrowserBookmarkImport" data-active="false">
             <div class="card browser-bookmark-import">
                 <h3 id="massImportFromBookmarkFolder">Import from browser bookmarks</h3>
-                <p>Import entries from a browser bookmark folder. Choose a folder path, review the entries, then save them to Hermidata.</p>
-                <form class="formIndented">
-                    <label for="bookmarkFolder">Bookmark folder path</label>
-                    <div id="bookmarkFolderInputContainer">
-                        <input type="text" id="bookmarkFolder" name="bookmarkFolder" placeholder="e.g. Reading/To Read">
-                        <span id="massImportFromBookmarkFolderGhostText" aria-hidden="true"></span>
-                    </div>
+                <p>Import entries from a browser bookmark folder. Choose a folder, review the entries, then save them to Hermidata.</p>
+                <form class="formIndented" id="bookmarkImportForm">
+                    <label for="bookmarkFolderFilter">Bookmark folder</label>
+                    <input type="search" id="bookmarkFolderFilter" placeholder="Filter folders…" autocomplete="off">
+                    <div id="bookmarkFolderTree" role="group" aria-label="Bookmark folders"></div>
+                    <p id="bookmarkFolderSelected" aria-live="polite">No folder selected.</p>
                     <button type="button" id="massImportFromBookmarkFolderBtn">Find bookmarks</button>
                 </form>
                 <div id="massImportFromBookmarkFolderStatus" role="status" aria-live="polite"></div>
-                <p id="bookmarkImportEmptyState">No bookmarks to review yet. Enter a folder path and choose “Find bookmarks”.</p>
+                <p id="bookmarkImportEmptyState">No bookmarks to review yet. Choose a folder, then “Find bookmarks”.</p>
                 <table id="massImportFromBookmarkFolderContainer" hidden>
                     <thead>
                         <tr>

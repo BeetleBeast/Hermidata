@@ -1,12 +1,14 @@
+import { debugLog } from "../shared/utils/Log";
 import { browserApi, ext } from "../shared/utils/BrowserCompat";
-import type { FuzzyMatchResult, InputArraySheetType, ShouldReplaceOrBlockReturn, ShouldReplaceReturn } from "../shared/types/index";
+import type { FuzzyMatchResult, InputArraySheetType, ReadStatusChanged, ShouldReplaceOrBlockReturn, ShouldReplaceReturn } from "../shared/types/index";
 import { getAllHermidata, getSettings } from "../shared/db/Storage";
 import { hasRelatedBookmarkCached } from "./fuzzy";
 import { currentBookmark, setState } from "./state";
 import { updateIcon } from "./tabs";
-import { getTitleAndChapterFromUrl, TrimTitle } from "../shared/utils/StringOutput";
+import { getTitleAndChapterFromUrl, isWebBookmark, TrimTitle } from "../shared/utils/StringOutput";
 import { FolderMapping } from "../settings/build/FolderMapping";
 import { HermidataModel } from "../shared/utils/HermidataSelector";
+import type { BookmarkFolderNode } from "../shared/types/settings";
 import { SHEET_FIRST_DATA_ROW } from "../shared/sheets/sheetConfig";
 import { bookmarkTitleValues, extractTitleFromFormattedBookmark, formatBookmarkTitle } from "../shared/utils/BookmarkTitle";
 
@@ -24,21 +26,27 @@ export function getFolderRootId(): string {
     return isFirefox ? FOLDER_ROOT_ID.firefox : FOLDER_ROOT_ID.chromium;
 }
 
-export async function writeToBookmarks(hermidata: HermidataModel) {
+export async function writeToBookmarks(hermidata: HermidataModel, statusIsDefault = false) {
     const bookmarks = await searchValidBookmarks();
-    const titleFormat = (await getSettings()).ExtensionBehaviour.BookmarkTitleFormat;
+    const settings = await getSettings();
+    const titleFormat = settings.ExtensionBehaviour.BookmarkTitleFormat;
     const rows: chrome.bookmarks.BookmarkTreeNode[] = bookmarks.filter(b => b.url);
     rows.forEach(b => b.title = extractTitleFromFormattedBookmark(b.title, titleFormat));
 
-    const decision = shouldReplaceOrBlock(hermidata.toInputArraySheetRow(), rows, false);
+    // a bookmark holds its read status as the folder it is in; null: that folder does not exist yet
+    const folderPath = FolderMapping.resolveFolder(hermidata.novelType, hermidata.GetReadStatus(), settings.FolderMapping);
+    const folderId = await findNestedFolder(folderPath.split('/').filter(Boolean), getFolderRootId());
+    const statusChanged: ReadStatusChanged | undefined = statusIsDefault ? undefined : i => rows[i].parentId !== folderId;
+
+    const decision = shouldReplaceOrBlock(hermidata.toInputArraySheetRow(), rows, false, statusChanged);
     if (decision.action === "append") {
         await addBookmark(hermidata);
-        console.log("Added bookmark entry.");
+        debugLog("Added bookmark entry.");
     } else if (decision.action === "replace") {
         await replaceBookmark(hermidata, decision);
-        console.log("Replaced bookmark entry.");
+        debugLog("Replaced bookmark entry.");
     } else {
-        console.log("Skipping bookmark entry.");
+        debugLog("Skipping bookmark entry.");
     }
 }
 
@@ -81,14 +89,12 @@ async function addBookmark(hermidata: HermidataModel) {
     const pathSegments = folderMapPath.split('/').filter(Boolean);
     const finalFolderId: string = await createNestedFolders(pathSegments);
     const bookmarkTitle = formatBookmarkTitle(settings.ExtensionBehaviour.BookmarkTitleFormat, bookmarkTitleValues(hermidata));
-    const bookmark = await createBookmark({
+    await createBookmark({
         parentId: finalFolderId,
         title: bookmarkTitle,
         url: hermidata.GetUrl()
     });
-    console.log("Created bookmark", bookmark);
     updateCurrentBookmarkAndIcon(hermidata.getBookmark().color);
-    console.log('Change Icon');
 }
 async function replaceBookmark(hermidata: HermidataModel, decision: ShouldReplaceReturn) {
     const { replacedURL: OldURL, replaceID: OldID } = decision;
@@ -111,24 +117,21 @@ async function replaceBookmark(hermidata: HermidataModel, decision: ShouldReplac
         // Move to new folder if needed
         if (bookmarkToUpdate.parentId !== finalFolderId) {
             await moveBookmark(bookmarkToUpdate.id, finalFolderId);
-            console.log("Moved bookmark to new folder");
+            debugLog("Moved bookmark to new folder");
         }
-        const updated = await updateBookmark(bookmarkToUpdate.id, {title:bookmarkTitle, url: hermidata.GetUrl()});
-
-        console.log("Updated bookmark", updated);
+        await updateBookmark(bookmarkToUpdate.id, {title:bookmarkTitle, url: hermidata.GetUrl()});
     } else {
         console.warn("Old bookmark not found, adding new one.");
         await addBookmark(hermidata);
     }
     updateCurrentBookmarkAndIcon(hermidata.getBookmark().color);
-    console.log('Change Icon');
 }
 
 
 
-export function shouldReplaceOrBlock(newEntry: InputArraySheetType, existingSheetRows: InputArraySheetType[], isSheet: true): ShouldReplaceOrBlockReturn
-export function shouldReplaceOrBlock(newEntry: InputArraySheetType, existingBookmarksRows: chrome.bookmarks.BookmarkTreeNode[], isSheet: false): ShouldReplaceOrBlockReturn
-export function shouldReplaceOrBlock(newEntry: InputArraySheetType, existingRows: chrome.bookmarks.BookmarkTreeNode[] | InputArraySheetType[], isSheet: boolean = true): ShouldReplaceOrBlockReturn {
+export function shouldReplaceOrBlock(newEntry: InputArraySheetType, existingSheetRows: InputArraySheetType[], isSheet: true, statusChanged?: ReadStatusChanged): ShouldReplaceOrBlockReturn
+export function shouldReplaceOrBlock(newEntry: InputArraySheetType, existingBookmarksRows: chrome.bookmarks.BookmarkTreeNode[], isSheet: false, statusChanged?: ReadStatusChanged): ShouldReplaceOrBlockReturn
+export function shouldReplaceOrBlock(newEntry: InputArraySheetType, existingRows: chrome.bookmarks.BookmarkTreeNode[] | InputArraySheetType[], isSheet: boolean = true, statusChanged?: ReadStatusChanged): ShouldReplaceOrBlockReturn {
     const [ title, chapter, url, date ] = [newEntry[0], newEntry[2], newEntry[3], newEntry[5]];
 
     const isSheetArray = (isSheet: boolean, _value: InputArraySheetType | chrome.bookmarks.BookmarkTreeNode): _value is InputArraySheetType => isSheet
@@ -160,7 +163,7 @@ export function shouldReplaceOrBlock(newEntry: InputArraySheetType, existingRows
 
         const chapterChanged = chapter !== oldChapterParsed;
 
-        if (chapterChanged) return { action: "replace", rowIndex: i + SHEET_FIRST_DATA_ROW, replacedURL: oldUrl, replaceID: id };
+        if (chapterChanged || statusChanged?.(i)) return { action: "replace", rowIndex: i + SHEET_FIRST_DATA_ROW, replacedURL: oldUrl, replaceID: id };
         
         else if (oldDate !== undefined && new Date(date).getTime() > new Date(oldDate).getTime()) return { action: "alert" };
         
@@ -214,12 +217,18 @@ function findNodeByTitle(node: chrome.bookmarks.BookmarkTreeNode, title: string)
     }
     return null;
 }
-/** The top-level folder with this title, or the tree root. For paths the user typed, which start at a folder's title */
-export async function getRootByTitle(title: string): Promise<string> {
-    const trees: chrome.bookmarks.BookmarkTreeNode[] = await new Promise((resolve) => chrome.bookmarks.getTree(resolve));
-    const rootNode = trees[0];
-    const folder = rootNode.children?.find(child => child.title === title && !child.url);
-    return folder?.id ?? rootNode.id;
+/** Every bookmark folder, from the top folders down, with how many web pages each holds itself */
+export async function getBookmarkFolderTree(): Promise<BookmarkFolderNode[]> {
+    const [root]: chrome.bookmarks.BookmarkTreeNode[] = await new Promise((resolve) => ext.bookmarks.getTree(resolve));
+    return toFolderNodes(root?.children ?? []);
+}
+function toFolderNodes(nodes: chrome.bookmarks.BookmarkTreeNode[]): BookmarkFolderNode[] {
+    return nodes.filter(node => !node.url).map(node => ({
+        id: node.id,
+        title: node.title || '(unnamed folder)',
+        count: node.children?.filter(child => isWebBookmark(child.url)).length ?? 0,
+        children: toFolderNodes(node.children ?? []),
+    }));
 }
 async function searchBookmarks(query: object | string): Promise<chrome.bookmarks.BookmarkTreeNode[]> {
     if (browserApi?.bookmarks?.search) {

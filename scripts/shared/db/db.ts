@@ -1,3 +1,4 @@
+import { debugLog } from "../utils/Log";
 import { logConsoleError } from "../utils/ErrorMessage";
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 import { type Hermidata, type HermidataV11, type HermidataV12, type RawFeed, type Settings, type AnyNovelType, type AnyReadStatus, type HermidataV5 } from '../types';
@@ -425,8 +426,6 @@ export async function migrateFromChromeStorage(): Promise<void> {
     const alreadyMigrated = await db.get('settings', 'migrated_v1');
     if (alreadyMigrated) return;
 
-    console.log('[DB] Starting migration from chrome.storage...');
-
     // the writes happen out here, not in the callback, so a failed one rejects instead of leaving startup waiting forever
     const syncData = await new Promise<Record<string, unknown>>(resolve => ext.storage.sync.get(null, resolve));
     const entries: Hermidata[] = [];
@@ -445,7 +444,7 @@ export async function migrateFromChromeStorage(): Promise<void> {
 
     // Mark as done
     await db.put('settings', true as unknown as Settings, 'migrated_v1');
-    console.log(`[DB] Migrated ${entries.length} entries from chrome.storage.sync`);
+    debugLog(`[DB] Migrated ${entries.length} entries from chrome.storage.sync`);
 }
 /**
  * Brings every entry to the latest version. Runs on every start until all of them made it: an entry that failed is
@@ -456,8 +455,6 @@ export async function migrateHermidataToLatest(_allHermidata?: Record<string, He
     const migrationFlag = `migrated_Hermidata_v${HERMIDATA_VERSION}`;
     const alreadyMigrated = await db.get('settings', migrationFlag);
     if (alreadyMigrated) return;
-
-    console.log(`[DB] Starting migration of Hermidata to latest (V${HERMIDATA_VERSION})...`);
 
     
     const allHermidata = _allHermidata ?? await readAllHermidata(); // a failed read must not mark the migration as done
@@ -474,14 +471,14 @@ export async function migrateHermidataToLatest(_allHermidata?: Record<string, He
     }
 
     if (entries.length) await putAllHermidata(entries);
-    console.log(`[DB] Migrated ${entries.length} Hermidata entries to V${HERMIDATA_VERSION}`);
+    debugLog(`[DB] Migrated ${entries.length} Hermidata entries to V${HERMIDATA_VERSION}`);
 
     if (failCount > 0) {
         logConsoleError(`[DB] ${failCount} Hermidata entries could not be migrated, trying again on the next start`);
         return;
     }
     await db.put('settings', true as unknown as Settings, migrationFlag);
-    console.log('[DB] Migration complete');
+    debugLog('[DB] Migration complete');
 }
 export function isHermidataV1( data: AnyHermidataVersion ): data is HermidataV1 {
     return (
@@ -715,5 +712,5 @@ export async function importAll(data: HermidataExport): Promise<void> {
     if (data.hermidata?.length) await putAllHermidata(data.hermidata);
     if (data.feeds?.length)     await putAllRawFeeds(data.feeds);
     if (data.settings)          await putSettings(data.settings);
-    console.log(`[DB] Imported ${data.hermidata?.length ?? 0} entries, ${data.feeds?.length ?? 0} feeds`);
+    debugLog(`[DB] Imported ${data.hermidata?.length ?? 0} entries, ${data.feeds?.length ?? 0} feeds`);
 }

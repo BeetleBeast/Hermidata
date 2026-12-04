@@ -77,14 +77,8 @@ export class filter extends Sort {
         // Site
         this.setSiteFilter();
 
-        // Author
-        // this.setAuthorFilter();
-
         // Release Date
         this.setReleaseDateFilter();
-
-        // Chapter completion level
-        // this.setChapterCompletionFilter();
 
         // Sort
         this.setSortFilter();

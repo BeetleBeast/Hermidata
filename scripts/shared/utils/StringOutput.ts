@@ -3,6 +3,7 @@ import type { PickedElementData } from '../types/rss';
 import type { AnyNovelType, Hermidata, RegexConfig, TrimmedTitle } from '../types';
 import { HermidataModel } from './HermidataSelector';
 import { browserApi, ext } from './BrowserCompat';
+import { ICON_FLAG_COLOUR, ICON_FLAG_SHADE, ICON_IDLE_FLAG_COLOUR, ICON_LETTER_COLOUR, ICON_PATHS, ICON_STORE_VIEWBOX, ICON_TIE_SHADE, ICON_TOOLBAR_VIEWBOX } from '../constants/icon';
 
 const CHAPTER_KEYWORDS = ['episode', 'chapter', 'chap', 'ch'] as const;
 const LOCALIZED_TITLE_KEYWORDS = ['chapitre', 'capitulo', 'kapitel', 'capitolo'] as const;
@@ -191,18 +192,37 @@ export function normalizeDateToIso(rawDate: string): string {
     return new Date(date)?.toISOString();
 }
 
-function drawIcon(size: number, colour: string): ImageData {
-    const ICON_PATH = "M240-80q-33 0-56.5-23.5T160-160v-640q0-33 23.5-56.5T240-880h480q33 0 56.5 23.5T800-800v640q0 33-23.5 56.5T720-80H240Zm0-80h480v-640h-80v280l-100-60-100 60v-280H240v640Zm0 0v-640 640Zm200-360 100-60 100 60-100-60-100 60Z";
-
+function drawIcon(size: number, flagColour: string): ImageData {
     const canvas = new OffscreenCanvas(size, size);
     const ctx = canvas.getContext('2d')!;
 
-    // viewBox is "0 -960 960 960" — map that space onto the canvas
-    const scale = size / 960;
-    ctx.setTransform(scale, 0, 0, scale, 0, size);
+    // map the icon's 128-unit space onto the canvas; small sizes drop the store padding
+    const view = size < 128 ? ICON_TOOLBAR_VIEWBOX : ICON_STORE_VIEWBOX;
+    const scale = size / view.size;
+    ctx.setTransform(scale, 0, 0, scale, -view.x * scale, -view.y * scale);
 
-    ctx.fillStyle = colour;
-    ctx.fill(new Path2D(ICON_PATH));
+    const cloth = new Path2D(ICON_PATHS.flag);
+    const shade = ctx.createLinearGradient(ICON_FLAG_SHADE.x1, 0, ICON_FLAG_SHADE.x2, 0);
+    for (const [offset, colour] of ICON_FLAG_SHADE.stops) shade.addColorStop(offset, colour);
+    ctx.fillStyle = flagColour;
+    ctx.fill(cloth);
+    ctx.fillStyle = shade;
+    ctx.fill(cloth);
+
+    ctx.fillStyle = ICON_LETTER_COLOUR;
+    for (const d of ICON_PATHS.letter) ctx.fill(new Path2D(d));
+
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = ICON_LETTER_COLOUR;
+    ctx.stroke(new Path2D(ICON_PATHS.hairline));
+
+    const ties = new Path2D(ICON_PATHS.ties);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = flagColour;
+    ctx.stroke(ties);
+    ctx.strokeStyle = ICON_TIE_SHADE;
+    ctx.stroke(ties);
 
     return ctx.getImageData(0, 0, size, size);
 }
@@ -216,10 +236,7 @@ async function getTabId(): Promise<number | undefined> {
  * @param colour - the new colour of the icon
 */
 export async function setDynamicIcon(isFound: boolean, colour?: string, currentTabId?: number): Promise<void> {
-    const defaultColour = '#e3e3e3';
-    const defaultFoundColour = '#5979d6';
-
-    const newColour = isFound ? colour ?? defaultFoundColour : defaultColour;
+    const newColour = isFound ? colour ?? ICON_FLAG_COLOUR : ICON_IDLE_FLAG_COLOUR;
 
     let tabId: number | undefined = currentTabId ?? await getTabId();
 
@@ -312,6 +329,10 @@ export function generateHermidataHash(title: string, type: AnyNovelType, url: st
  */
 export function getFreeKey(oldKey: string, wantedKey: string, allData: Record<string, Hermidata>): string {
     return wantedKey !== oldKey && allData[wantedKey] ? oldKey : wantedKey;
+}
+/** A bookmark of a web page: not a folder ( no url ), a separator or a bookmarklet */
+export function isWebBookmark(url: string | undefined): boolean {
+    return /^https?:/i.test(url ?? '');
 }
 export function generateBookmarkId(bookmarkLabel: string) {
     return simpleHash(bookmarkLabel);

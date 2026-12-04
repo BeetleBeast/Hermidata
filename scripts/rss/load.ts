@@ -1,3 +1,4 @@
+import { debugLog } from "../shared/utils/Log";
 import { detectAltTitleNeeded, PastHermidata } from "../popup/core/Past";
 import { appendAltTitle, makeHermidata } from "../popup/core/save";
 import { customConfirm } from "../popup/frontend/confirm";
@@ -73,7 +74,7 @@ export function isChapterLinkedFeed(feed: Pick<Feed, 'url' | 'latestItem'>): boo
 export async function removeChapterLinkedRawFeeds(): Promise<void> {
     const broken = Object.values(await getAllRawFeeds()).filter(isChapterLinkedFeed).map(feed => feed.url);
     if (!broken.length) return;
-    console.info(`[RSS] Removing ${broken.length} stored feed(s) saved under a chapter link`);
+    debugLog(`[RSS] Removing ${broken.length} stored feed(s) saved under a chapter link`);
     await removeRawFeeds(broken);
 }
 
@@ -138,31 +139,19 @@ function filterRawFeeds(rawFeeds: RawFeed[], hermidataValues: Hermidata[]): Reco
         // filteredRawFeeds[id] = feed;
     }
 
-    console.log('filterRawFeeds result size', Object.keys(filteredRawFeeds).length);
-    console.log('rawFeeds input size', Object.keys(rawFeeds).length);
-    console.log('domainCandidates misses', allNonMatches.length);
+    debugLog(`[RSS Load] ${Object.keys(filteredRawFeeds).length} of ${Object.keys(rawFeeds).length} raw feeds kept, ${allNonMatches.length} without a matching item`);
     return filteredRawFeeds;
 }
 // only called in background after invalidation or on initial load
 export async function getHermidataWithRss(): Promise<Record<string, Hermidata>> {
-    console.groupCollapsed('[RSS Load] getHermidataWithRss');
-    console.time('getAllHermidata');
     const AllHermidata = await PastHermidata.getAllHermidata();
-    console.timeEnd('getAllHermidata');
-    console.time('getRawFeedsRecord');
     const RawFeeds = await getRawFeedsRecord({ ...AllHermidata }); // ← shallow copy so mutations don't bleed back
-    console.timeEnd('getRawFeedsRecord');
     // Collect all entries that have RSS
-    console.time('filter entries with RSS');
     const hermidataWithRss = await getAllHermidataWithRss(AllHermidata);
-    console.timeEnd('filter entries with RSS');
     // Run all updateFeed calls in parallel
-    console.time('updateFeed');
     const updated = Object.values(hermidataWithRss).map(entry => updateFeed(entry, RawFeeds) );
-    console.timeEnd('updateFeed');
 
     // Reassemble into record
-    console.groupEnd();
     const temp = Object.fromEntries(updated.map(h => [h.id, h]));
     return temp;
 }

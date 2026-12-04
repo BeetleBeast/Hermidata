@@ -1,3 +1,4 @@
+import { debugLog, debugGroup, debugGroupEnd } from "../shared/utils/Log";
 import { logConsoleError } from "../shared/utils/ErrorMessage";
 import { ext } from "../shared/utils/BrowserCompat";
 import type { FeedItem, FeedExtras, RawFeed, Hermidata } from "../shared/types/index";
@@ -11,7 +12,8 @@ import { getLatestToken, parseItems, parseFeedExtras, parseFeedXml } from "./par
 import { fetchFeedText, looksLikeHtml } from "./feedFetch";
 import { toRawFeed } from "./rawFeed";
 import { withFeedLock } from "./feedLock";
-import { kickMangaUpdatesFeeds } from "./mangaUpdatesFeedLinker";
+import { kickMangaUpdatesFeeds, linkMangaUpdatesFeedNow } from "./mangaUpdatesFeedLinker";
+import { onSavedItemMatched } from "./altTitles";
 import { removeChapterLinkedRawFeeds } from "../rss/load";
 import { getRssData, onSettingsSaved, rebuildRssCache } from "./rssCache";
 import { initRssNotificationClicks, notifyNewReleases, updateUnreadBadge } from "./rssNotify";
@@ -46,6 +48,8 @@ export function initFeedListeners(): void {
         void getRssData().then(data => updateUnreadBadge(getAllUnread(data).length));
     };
     onSettingsSaved(settingsChanged);
+    // a new series gets its feed and cover as soon as the lookup knows it, not at the next feed check
+    onSavedItemMatched(id => void linkMangaUpdatesFeedNow(id));
     ext.storage?.onChanged.addListener((changes, area) => {
         if ((area === 'sync' || area === 'local') && changes.Settings) settingsChanged();   // "local": a device that does not sync
     });
@@ -82,15 +86,19 @@ export function checkFeedsForUpdates(): Promise<void> {
     return inFlight;
 }
 
-/** "Manual sync" in the popup: at most once every 2 minutes */
-export function handleReloadRss(): true {
+/** "Manual sync" in the popup: at most once every 2 minutes. Answers when the check is done, or right away when skipped */
+export function handleReloadRss(sendResponse: (r: unknown) => void): true {
     const now = Date.now();
     if (now - lastFeedCheck < MANUAL_COOLDOWN_MS) {
-        console.log('[RSS] Skipping - already checked recently');
+        debugLog('[RSS] Skipping - already checked recently');
+        sendResponse(false);
         return true;
     }
     setState.lastFeedCheck(now);
-    void checkFeedsForUpdates().then(() => ext.runtime.sendMessage({ type: "SYNC_COMPLETED" }).catch(() => {}));
+    void checkFeedsForUpdates().then(() => {
+        sendResponse(true);
+        return ext.runtime.sendMessage({ type: "SYNC_COMPLETED" }).catch(() => {});
+    });
     return true;
 }
 
@@ -143,7 +151,7 @@ async function fetchAllFeeds(): Promise<boolean> {
     }
     if (linkedBy.size === 0) return false;
 
-    console.groupCollapsed(`[Hermidata] RSS check - ${linkedBy.size} feeds`);
+    debugGroup(`[Hermidata] RSS check - ${linkedBy.size} feeds`);
     const changedItems = new Map<string, Hermidata>();
     const changedRawFeeds: RawFeed[] = [];
 
@@ -177,7 +185,7 @@ async function fetchAllFeeds(): Promise<boolean> {
             logConsoleError(`[Hermidata] [✕] Failed to check feed ${url}:`, err);
         }
     }
-    console.groupEnd();
+    debugGroupEnd();
 
     if (changedRawFeeds.length) await setAllRawFeeds(changedRawFeeds);
     // a cache refresh, not a user edit: not pushed to sync and meta.updated is left alone
@@ -193,7 +201,7 @@ function applyToItem(hermidata: Hermidata, url: string, item: FeedItem): boolean
     const isNewer = applyLatestItem(feed, item);
     feed.lastFetched = new Date().toISOString();
     if (isNewer) {
-        console.log(`[Hermidata] New release for ${hermidata.title}: ${item.title}`);
+        debugLog(`New release for ${hermidata.title}: ${item.title}`);
         if (Number.isFinite(item.chapter) && item.chapter > (hermidata.chapter.latest || 0)) hermidata.chapter.latest = item.chapter;
     }
     return isNewer || !hadSeen;

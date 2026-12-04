@@ -908,6 +908,29 @@
     height: 100%;
     padding: 0 15px;
     margin-right: 70px;
+    position: relative;
+}
+/* while syncing, a spinner takes the label's place, like the classic Save button ( the keyframes live in classic.css ) */
+#RSS-sync-Manual[data-syncing="true"] {
+    cursor: wait;
+}
+#RSS-sync-Manual[data-syncing="true"] #RSS-sync-label {
+    visibility: hidden;
+}
+#RSS-sync-Manual .sync-spinner {
+    display: none;
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 14px;
+    height: 14px;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: save-spinner-rotation 0.7s linear infinite;
+}
+#RSS-sync-Manual[data-syncing="true"] .sync-spinner {
+    display: block;
 }
 #version {
     position: absolute;

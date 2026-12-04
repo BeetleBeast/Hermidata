@@ -1,3 +1,4 @@
+import { debugLog } from "../shared/utils/Log";
 import { logConsoleError } from "../shared/utils/ErrorMessage";
 import { getHermidataWithRss } from "../rss/load"
 import { ext } from "../shared/utils/BrowserCompat"
@@ -116,7 +117,7 @@ async function saveNovel(data: Hermidata, args: SaveTargetOptions): Promise<Save
     
     if (args.allowedSendSHeet) {
         try {
-            await writeToSheet(hermidata);
+            await writeToSheet(hermidata, args.statusIsDefault);
         } catch (err) {
             logConsoleError('[Background] Sheet write failed:', err);
             errors.push(`Sheet sync failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -124,7 +125,7 @@ async function saveNovel(data: Hermidata, args: SaveTargetOptions): Promise<Save
     }
     if (args.allowedSendBookmark) {
         try {
-            await writeToBookmarks(hermidata);
+            await writeToBookmarks(hermidata, args.statusIsDefault);
         } catch (err) {
             logConsoleError('[Background] Bookmark write failed:', err);
             errors.push(`Bookmark save failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -136,7 +137,7 @@ async function saveNovel(data: Hermidata, args: SaveTargetOptions): Promise<Save
         logConsoleError('[Background] Icon update failed:', err);
     }
 
-    console.log('[Background] SAVE_NOVEL complete', errors.length ? { errors } : '');
+    debugLog('[Background] SAVE_NOVEL complete', ...(errors.length ? [{ errors }] : []));
     scheduleAltTitleLookup(storedKeyOf(data)); // in the background; does nothing unless the user switched the lookup on
     return errors.length === 0 ? true : { success: false, errors };
 }
@@ -149,7 +150,7 @@ export async function handleBuildAndSaveRawFeeds(detected: DetectedFeed[], sendR
     if (!feeds.length) { sendResponse({ status: 'failed' }); return true; }
     try {
         await putAllRawFeeds(feeds);
-        console.log(`[Hermidata] Saved ${feeds.length} feed(s)`);
+        debugLog(`Saved ${feeds.length} feed(s)`);
         sendResponse({ status: 'ok' });
     } catch (err) {
         logConsoleError('[Hermidata] Could not save the detected feeds:', err);

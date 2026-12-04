@@ -5,13 +5,7 @@ import { DEFAULT_KEYBOARD_SHORTCUTS } from "../utils/KeyboardShortcuts";
 
 export const DEFAULT_FOLDER_MAPPING: FolderMapping = {
     root: 'Hermidata',
-    statusFolders: {
-        'Finished': 'Finished',
-        'Viewing':  'Viewing',
-        'Dropped':  'Dropped',
-        'Planned':  'Planned',
-        'On-hold':  'On-hold',
-    },
+    statusFolders: {},
     typeAliases: {},
     defaultPath: 'Unsorted'
 }

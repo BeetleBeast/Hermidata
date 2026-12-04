@@ -1,4 +1,5 @@
-import { getAllHermidata, getSettings, setAllRawFeeds } from "../shared/db/Storage";
+import { debugLog, debugTable, debugGroup, debugGroupEnd } from "../shared/utils/Log";
+import { getAllHermidata, getHermidataViaKey, getSettings, setAllRawFeeds } from "../shared/db/Storage";
 import { backgroundAlarms } from "../shared/sync/syncAlarms";
 import { ext } from "../shared/utils/BrowserCompat";
 import { logConsoleError } from "../shared/utils/ErrorMessage";
@@ -32,6 +33,8 @@ Every link is stored right away, so a stopped background worker loses nothing.
 
 A title without an image of its own also gets its MangaUpdates cover ( one more request ); a title with an image keeps it.
 A title linked before covers existed, and still without an image, gets its cover in the same batches, after the feeds.
+
+A newly saved title does not wait for the clock: it is linked as soon as the lookup matched it ( linkMangaUpdatesFeedNow ).
 
 The progress also carries a countdown ( etaAt ) that follows what really happens ( mangaUpdatesPace.ts ):
 a slow batch or a 429 makes it grow. A 429 pauses the clock for what MangaUpdates asked ( at most 10 minutes,
@@ -89,10 +92,46 @@ export function runMangaUpdatesFeedBatch(): Promise<boolean> {
     return inFlight;
 }
 
+/**
+ * Links one item's feed ( and cover ) right away, without waiting for the next feed check.
+ * It takes its turn with the feed check and the batches, and what they would leave alone is left alone here too.
+ */
+export function linkMangaUpdatesFeedNow(id: string): Promise<void> {
+    return withFeedLock(() => linkItemNow(id)).catch(error => logConsoleError('[Hermidata] Linking the MangaUpdates feed failed:', error));
+}
+
+async function linkItemNow(id: string): Promise<void> {
+    const settings = await getSettings();
+    if (!isMangaUpdatesFeedsEnabled(settings)) return;
+    // MangaUpdates asked for a pause: the batches link it afterwards
+    if (((await readProgress())?.pausedUntil ?? 0) > Date.now()) return;
+    const item = await getHermidataViaKey(id);
+    if (!item) return;
+
+    const retryAfter = await getRetryAfter();
+    const notLinked = settings?.ExtensionBehaviour?.AutoSubscribe?.HermidataNotLinkedToRSS ?? {};
+    const [candidate] = scanForMangaUpdatesFeeds([item], notLinked, retryAfter).candidates;
+    if (!candidate) return;
+
+    const outcome = await linkOne(candidate, retryAfter);
+    await ext.storage.local.set({ [MANGAUPDATES_RETRY_KEY]: retryAfter }).catch(() => {});
+    if (outcome.kind !== 'linked') {
+        debugLog(`MangaUpdates feeds: ${item.title} not linked yet: ${'reason' in outcome ? outcome.reason : outcome.kind}`);
+        return;
+    }
+    await setAllRawFeeds([outcome.rawFeed]);
+    await refreshFeedViews();
+}
+
+/** The popup and the badge read the background's cache: it has to see the new feeds and covers */
+async function refreshFeedViews(): Promise<void> {
+    await rebuildRssCache().then(data => updateUnreadBadge(getAllUnread(data).length));
+}
+
 async function runBatch(): Promise<boolean> {
     const settings = await getSettings();
     if (!isMangaUpdatesFeedsEnabled(settings)) {
-        console.log('[Hermidata] MangaUpdates feeds: off ( needs this setting and "Look up alt titles online" ), nothing linked');
+        debugLog('MangaUpdates feeds: off ( needs this setting and "Look up alt titles online" ), nothing linked');
         await ext.storage.local.remove(MANGAUPDATES_PROGRESS_KEY).catch(() => {}); // hides the progress bar
         return false;
     }
@@ -111,7 +150,7 @@ async function runBatch(): Promise<boolean> {
 
     const counts = `${scan.linked} have the feed, ${scan.unsubscribed} unsubscribed, ${scan.notMatched} not matched by the alt-title lookup, ${scan.waiting} waiting to be tried again ( no MangaUpdates match, or a feed that would not link ), ${scan.coverOnly.length} linked without a cover`;
     if (!batch.length) {
-        console.log(`[Hermidata] MangaUpdates feeds: nothing to link. ${counts}`);
+        debugLog(`MangaUpdates feeds: nothing to link. ${counts}`);
         await storeProgress({ ...idleProgress, total, done: scan.linked, waiting: scan.waiting }, retryAfter);
         return false;
     }
@@ -148,8 +187,7 @@ async function runBatch(): Promise<boolean> {
         }
     }
     if (rawFeeds.length) await setAllRawFeeds(rawFeeds);
-    // the popup and the badge read the background's cache: it has to see the new feeds and covers
-    if (rawFeeds.length || coversSet) await rebuildRssCache().then(data => updateUnreadBadge(getAllUnread(data).length));
+    if (rawFeeds.length || coversSet) await refreshFeedViews();
 
     // how the pace went: 429s in a row, how much slower than planned, how long to pause
     const batchMs = Date.now() - startedAt;
@@ -177,12 +215,12 @@ async function runBatch(): Promise<boolean> {
         coversLeft,
     }, retryAfter);
 
-    console.groupCollapsed(`[Hermidata] MangaUpdates feeds - linked ${rawFeeds.length}${coversTried ? `, ${coversSet} of ${coversTried} covers added` : ''} of ${results.length}${more ? ` ( ${left} more, a batch every minute )` : ''}`);
-    console.log(`Left out: ${counts}`);
+    debugGroup(`[Hermidata] MangaUpdates feeds - linked ${rawFeeds.length}${coversTried ? `, ${coversSet} of ${coversTried} covers added` : ''} of ${results.length}${more ? ` ( ${left} more, a batch every minute )` : ''}`);
+    debugLog(`Left out: ${counts}`);
     if (throttled && !unavailable) console.warn(`MangaUpdates is throttling or slow ( ${streak} in a row ), continuing in ${formatDuration(pauseMs)}: ${throttled.reason}`);
     if (unavailable) console.warn(`MangaUpdates did not answer, the feed check retries in the next hour: ${unavailable}`);
-    console.table(results);
-    console.groupEnd();
+    debugTable(results);
+    debugGroupEnd();
     return more;
 }
 

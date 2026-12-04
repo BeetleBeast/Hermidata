@@ -14,6 +14,7 @@ const store = vi.hoisted(() => ({
 
 vi.mock('../../scripts/shared/db/Storage', () => ({
     getAllHermidata: vi.fn(async () => store.items),
+    getHermidataViaKey: vi.fn(async (key: string) => store.items[key] ?? null),
     getSettings: vi.fn(async () => store.settings),
     setAllRawFeeds: vi.fn(async (feeds: RawFeed[]) => { store.rawFeeds.push(...feeds); }),
 }));
@@ -45,11 +46,14 @@ vi.mock('../../scripts/shared/utils/BrowserCompat', () => ({
     },
 }));
 
-import { kickMangaUpdatesFeeds, MANGAUPDATES_ALARM, runMangaUpdatesFeedBatch } from '../../scripts/background/mangaUpdatesFeedLinker';
+import { kickMangaUpdatesFeeds, linkMangaUpdatesFeedNow, MANGAUPDATES_ALARM, runMangaUpdatesFeedBatch } from '../../scripts/background/mangaUpdatesFeedLinker';
 import { MAX_THROTTLE_PAUSE_MS, MAX_THROTTLE_STREAK } from '../../scripts/shared/lookup/mangaUpdatesPace';
 import { MANGAUPDATES_BATCH_SIZE, MANGAUPDATES_PROGRESS_KEY, MANGAUPDATES_RETRY_KEY, mangaUpdatesFeedUrl } from '../../scripts/shared/lookup/mangaUpdatesFeeds';
 import { updateUnreadBadge } from '../../scripts/background/rssNotify';
 import { rebuildRssCache } from '../../scripts/background/rssCache';
+import { consoleLabel } from '../../scripts/shared/utils/Log';
+
+const LOG_LABEL = consoleLabel('log');
 
 const muFeed = (title: string, chapter: number) => `<?xml version="1.0" encoding="UTF-8" ?><rss version="2.0"><channel>
   <title>${title} - Releases on MangaUpdates</title><link>https://www.mangaupdates.com/series/abc/x</link>
@@ -104,7 +108,7 @@ describe('the batch', () => {
 
         expect(more).toBe(false);
         expect(fetcher).not.toHaveBeenCalled();
-        expect(log).toHaveBeenCalledWith(expect.stringContaining('MangaUpdates feeds: off'));
+        expect(log).toHaveBeenCalledWith(...LOG_LABEL, expect.stringContaining('MangaUpdates feeds: off'));
     });
 
     it('links matched items, skipping unsubscribed ones, and refreshes the popup data', async () => {
@@ -196,7 +200,7 @@ describe('the batch', () => {
 
         expect(fetcher).not.toHaveBeenCalled();
         expect(store.linked).toEqual([]);
-        expect(log).toHaveBeenCalledWith(expect.stringContaining('needs this setting and "Look up alt titles online"'));
+        expect(log).toHaveBeenCalledWith(...LOG_LABEL, expect.stringContaining('needs this setting and "Look up alt titles online"'));
     });
 });
 
@@ -703,5 +707,64 @@ describe('the minute clock', () => {
         await kickMangaUpdatesFeeds();
 
         expect(store.alarms.created).toEqual([]);
+    });
+});
+
+describe('a just-matched item', () => {
+    const withCover = () => vi.fn(async (url: string | URL | Request) => String(url).endsWith('/rss')
+        ? respond(muFeed('Title new', 7))
+        : respond(JSON.stringify({ image: { url: { original: 'https://cdn.mangaupdates.com/image/new.jpg' } } })));
+
+    it('gets its feed and cover right away, ahead of the items still waiting', async () => {
+        vi.stubGlobal('fetch', withCover());
+        store.items = { ...manyMatched(MANGAUPDATES_BATCH_SIZE * 2), new: saved('new', matched('999'), true) };
+        store.settings = muSettings(true);
+
+        await linkMangaUpdatesFeedNow('new');
+
+        expect(store.linked.map(l => [l.itemId, l.feed.url, l.coverUrl])).toEqual([['new', mangaUpdatesFeedUrl('999'), 'https://cdn.mangaupdates.com/image/new.jpg']]);
+        expect(store.rawFeeds.map(f => f.url)).toEqual([mangaUpdatesFeedUrl('999')]);
+        expect(rebuildRssCache).toHaveBeenCalledTimes(1);
+        expect(updateUnreadBadge).toHaveBeenCalledTimes(1);
+    });
+
+    it('sends nothing while the setting is off', async () => {
+        const fetcher = withCover();
+        vi.stubGlobal('fetch', fetcher);
+        store.items = { new: saved('new', matched('999'), true) };
+        store.settings = muSettings(false);
+
+        await linkMangaUpdatesFeedNow('new');
+
+        expect(fetcher).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['MangaUpdates asked for a pause', () => { store.local[MANGAUPDATES_PROGRESS_KEY] = { ...idle, running: true, pausedUntil: Date.now() + 60_000 }; }],
+        ['its feed was unsubscribed', () => { store.settings = muSettings(true, { new: 'feed-id' }); }],
+        ['it is waiting after a failure', () => { store.local[MANGAUPDATES_RETRY_KEY] = { new: new Date(Date.now() + 60_000).toISOString() }; }],
+    ])('is left to the batches when %s', async (_why, arrange) => {
+        const fetcher = withCover();
+        vi.stubGlobal('fetch', fetcher);
+        store.items = { new: saved('new', matched('999'), true) };
+        store.settings = muSettings(true);
+        arrange();
+
+        await linkMangaUpdatesFeedNow('new');
+
+        expect(fetcher).not.toHaveBeenCalled();
+        expect(store.linked).toEqual([]);
+    });
+
+    it('is noted to try later when its feed would not link', async () => {
+        vi.stubGlobal('fetch', vi.fn(async () => respond('not a feed')));
+        store.items = { new: saved('new', matched('999')) };
+        store.settings = muSettings(true);
+
+        await linkMangaUpdatesFeedNow('new');
+
+        expect(store.linked).toEqual([]);
+        expect(Object.keys(store.local[MANGAUPDATES_RETRY_KEY])).toEqual(['new']);
+        expect(rebuildRssCache).not.toHaveBeenCalled();
     });
 });

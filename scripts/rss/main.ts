@@ -264,7 +264,7 @@ export class RSS {
 
         setElement('.loading-bar', el => el.style.width = `${percent}%`);
         setElement('.loading-bar-container', el => el.setAttribute('aria-valuenow', String(percent)));
-        if (label) setElement('.loading-bar-label', el => el.innerHTML = label);
+        if (label) setElement('.loading-bar-label', el => el.textContent = label);
     }
 
 }

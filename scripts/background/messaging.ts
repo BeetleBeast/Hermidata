@@ -1,3 +1,4 @@
+import { debugLog } from "../shared/utils/Log";
 import { ext } from "../shared/utils/BrowserCompat"
 import { getSettings } from "../shared/db/Storage"
 import { countBookmarkRenames, renameBookmarks, updateCurrentBookmarkAndIcon } from "./bookmarks"
@@ -19,7 +20,7 @@ interface Route {
 
 const routes: Record<string, Route> = {
     SAVE_NOVEL: { run: (m, r) => handleSaveNovel(m.data, m.args, r), respondsAsync: true },
-    RELOAD_RSS_SYNC: { run: () => handleReloadRss(), respondsAsync: false },
+    RELOAD_RSS_SYNC: { run: (_, r) => handleReloadRss(r), respondsAsync: true },
     GET_LAST_SYNC: { run: (_, r) => handleGetLastSync(r), respondsAsync: true },
     GET_RSS: { run: (_, r) => handleGetRSS(r), respondsAsync: true },
     INVALIDATE_RSS: { run: (_, r) => handleInvalidateRSS(r), respondsAsync: true },
@@ -68,7 +69,7 @@ export function initInstalled() {
             if (!settings) ext.runtime.openOptionsPage();
         } else if (details.reason === "update") {
             const thisVersion = ext.runtime.getManifest().version;
-            console.log(`Updated to version ${thisVersion}`);
+            debugLog(`Updated to version ${thisVersion}`);
             // open settings after an update to fix bug from V?
             if (!settings) ext.runtime.openOptionsPage();
         }
