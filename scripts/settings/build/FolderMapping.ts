@@ -293,16 +293,14 @@ export class FolderMapping extends Build {
     private async addNewAliasToFolderMapping(originalName: AnyNovelType | AnyReadStatus, newAlias: string, isANovelType: boolean): Promise<void> {
         const settings = await this.db.getSettings();
 
+        const aliases = isANovelType ? settings.FolderMapping.typeAliases ??= {} : settings.FolderMapping.statusFolders
+
         // check if already exists
-        const existAlready = isANovelType ? settings.FolderMapping.typeAliases?.[originalName] : settings.FolderMapping.statusFolders?.[originalName]
-        if (existAlready === newAlias) return
+        if (aliases[originalName] === newAlias) return
 
-        // add new alias
-        if (isANovelType && settings.FolderMapping.typeAliases) settings.FolderMapping.typeAliases[originalName] = newAlias
-        else if (isANovelType && !settings.FolderMapping.typeAliases) settings.FolderMapping.typeAliases = { [originalName]: newAlias }
-
-        if (!isANovelType) settings.FolderMapping.statusFolders[originalName] = newAlias;
-
+        // the original name is not an alias: typing it back removes the alias
+        if (newAlias === originalName) delete aliases[originalName]
+        else aliases[originalName] = newAlias
 
         await this.db.setSettings(settings);
         await this.refresh();
@@ -328,8 +326,8 @@ export class FolderMapping extends Build {
         // 2. Apply type alias to consolidate folders
         const folderType = mapping.typeAliases?.[type] ?? type;
 
-        // 3. Build path from root + type + statusFolder
-        const statusFolder = mapping.statusFolders[status]
+        // 3. Build path from root + type + statusFolder ( a status without an alias keeps its own name )
+        const statusFolder = mapping.statusFolders?.[status] ?? status
         if (statusFolder) return `${mapping.root}/${folderType}/${statusFolder}`
 
         // 4. Nothing matched
@@ -348,18 +346,14 @@ export class FolderMapping extends Build {
         this.activeReadStatuses.innerHTML = ''
         this.activeTypeAliases.innerHTML = ''
         
-        const statuses = Object.entries(settings.FolderMapping.statusFolders ?? {});
-        const types =  Object.entries(settings.FolderMapping.typeAliases ?? {});
+        const statuses = this.activeAliases(settings.FolderMapping.statusFolders);
+        const types = this.activeAliases(settings.FolderMapping.typeAliases);
 
-        if (statuses.length === 0) {
-            getElement('#activeAliasesHeader-ReadStatus')!.style.display = 'none';
-            getElement("#activeReadStatuses")!.style.display = 'none';
-        }
-        if (types.length === 0) {
-            getElement('#activeAliasesHeader-NovelType')!.style.display = 'none';
-            getElement("#activeTypeAliases")!.style.display = 'none';
-        }
-        if (statuses.length === 0 && types.length === 0) getElement(".FolderMapping_ActiveAliases")!.style.display = 'none';
+        this.setShown('#activeAliasesHeader-ReadStatus', statuses.length > 0);
+        this.setShown('#activeReadStatuses', statuses.length > 0);
+        this.setShown('#activeAliasesHeader-NovelType', types.length > 0);
+        this.setShown('#activeTypeAliases', types.length > 0);
+        this.setShown('.FolderMapping_ActiveAliases', statuses.length > 0 || types.length > 0);
 
         for (const [key, value] of statuses) { 
             const row = this.buildAliasRow(key, value, false)
@@ -369,6 +363,15 @@ export class FolderMapping extends Build {
             const row = this.buildAliasRow(key, value, true)
             this.activeTypeAliases.appendChild(row)
         }
+    }
+
+    /** The renamed folders: older versions stored every status under its own name, which renames nothing */
+    private activeAliases(aliases: Record<string, string> | undefined): [string, string][] {
+        return Object.entries(aliases ?? {}).filter(([original, alias]) => alias !== original);
+    }
+    private setShown(selector: string, shown: boolean): void {
+        const element = getElement<HTMLElement>(selector);
+        if (element) element.style.display = shown ? '' : 'none';
     }
 
     private loadExistingRules(settings: Settings) {
@@ -424,10 +427,8 @@ export class FolderMapping extends Build {
         const removeBtn = document.createElement('button')
         removeBtn.textContent = 'Remove'
         removeBtn.setAttribute('aria-label', `Remove alias for ${OriginalName}`);
-        removeBtn.addEventListener('click', async () => {
-            await this.removeAliasFromFolderMapping(OriginalName, isNovelType);
-            row.remove()
-        })
+        // the list is rebuilt once the removal is saved, so a failed removal keeps its row
+        removeBtn.addEventListener('click', () => this.removeAliasFromFolderMapping(OriginalName, isNovelType))
 
         row.append(label, edit, editBtn, removeBtn)
         return row
@@ -484,12 +485,14 @@ export class FolderMapping extends Build {
         const AllReadStatuses = [...settings.ContentTypesAndStatuses.STATUS_OPTIONS]
         // populate addAliasToSelect
         // remove those who are already added as aliases
-        const NovelTypes = allNovelTypes.filter((NovelType) => !settings.FolderMapping.typeAliases?.[NovelType])
-        const ReadStatuses = AllReadStatuses.filter((ReadStatus) => !settings.FolderMapping.statusFolders?.[ReadStatus]);
+        const aliasedTypes = new Set(this.activeAliases(settings.FolderMapping.typeAliases).map(([original]) => original));
+        const aliasedStatuses = new Set(this.activeAliases(settings.FolderMapping.statusFolders).map(([original]) => original));
+        const NovelTypes = allNovelTypes.filter((NovelType) => !aliasedTypes.has(NovelType))
+        const ReadStatuses = AllReadStatuses.filter((ReadStatus) => !aliasedStatuses.has(ReadStatus));
 
-        if (NovelTypes.length === 0) getElement("#AddAliasToNovelTypeContainer")!.style.display = 'none';
-        if (ReadStatuses.length === 0) getElement("#AddAliasToReadStatusContainer")!.style.display = 'none';
-        if (NovelTypes.length === 0 && ReadStatuses.length === 0) getElement(".card.FolderMapping_RenameOrAddAlias")!.style.display = 'none';
+        this.setShown('#AddAliasToNovelTypeContainer', NovelTypes.length > 0);
+        this.setShown('#AddAliasToReadStatusContainer', ReadStatuses.length > 0);
+        this.setShown('.card.FolderMapping_RenameOrAddAlias', NovelTypes.length > 0 || ReadStatuses.length > 0);
         this.populateSelect(this.addNovelTypeAliasToSelect, NovelTypes);
         this.populateSelect(this.addReadStatusAliasToSelect, ReadStatuses);
     }
@@ -568,16 +571,6 @@ export class FolderMapping extends Build {
             // Early checks to prevent unnecessary operations
             if (!mappingAlias || !mappingAlias?.[OriginalName]) throw new Error('Alias not found')
             delete mappingAlias[OriginalName];
-
-            const before = Object.keys(mappingAlias).length ?? 0
-            const filtered = Object.values(mappingAlias)?.filter(v => v !== OriginalName) ?? []
-
-            if (filtered.length === before) throw new Error(`No rule found for ${OriginalName ?? 'any'}`)
-            
-            // remove key and value from object
-            if (isNovelType) delete settings.FolderMapping.typeAliases?.[OriginalName]
-            else delete settings.FolderMapping.statusFolders[OriginalName]
-            
 
             await this.db.setSettings(settings);
             await this.refresh();

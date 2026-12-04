@@ -1,6 +1,6 @@
 import { debugLog } from "../shared/utils/Log";
 import { browserApi, ext } from "../shared/utils/BrowserCompat";
-import type { FuzzyMatchResult, InputArraySheetType, ShouldReplaceOrBlockReturn, ShouldReplaceReturn } from "../shared/types/index";
+import type { FuzzyMatchResult, InputArraySheetType, ReadStatusChanged, ShouldReplaceOrBlockReturn, ShouldReplaceReturn } from "../shared/types/index";
 import { getAllHermidata, getSettings } from "../shared/db/Storage";
 import { hasRelatedBookmarkCached } from "./fuzzy";
 import { currentBookmark, setState } from "./state";
@@ -26,13 +26,19 @@ export function getFolderRootId(): string {
     return isFirefox ? FOLDER_ROOT_ID.firefox : FOLDER_ROOT_ID.chromium;
 }
 
-export async function writeToBookmarks(hermidata: HermidataModel) {
+export async function writeToBookmarks(hermidata: HermidataModel, statusIsDefault = false) {
     const bookmarks = await searchValidBookmarks();
-    const titleFormat = (await getSettings()).ExtensionBehaviour.BookmarkTitleFormat;
+    const settings = await getSettings();
+    const titleFormat = settings.ExtensionBehaviour.BookmarkTitleFormat;
     const rows: chrome.bookmarks.BookmarkTreeNode[] = bookmarks.filter(b => b.url);
     rows.forEach(b => b.title = extractTitleFromFormattedBookmark(b.title, titleFormat));
 
-    const decision = shouldReplaceOrBlock(hermidata.toInputArraySheetRow(), rows, false);
+    // a bookmark holds its read status as the folder it is in; null: that folder does not exist yet
+    const folderPath = FolderMapping.resolveFolder(hermidata.novelType, hermidata.GetReadStatus(), settings.FolderMapping);
+    const folderId = await findNestedFolder(folderPath.split('/').filter(Boolean), getFolderRootId());
+    const statusChanged: ReadStatusChanged | undefined = statusIsDefault ? undefined : i => rows[i].parentId !== folderId;
+
+    const decision = shouldReplaceOrBlock(hermidata.toInputArraySheetRow(), rows, false, statusChanged);
     if (decision.action === "append") {
         await addBookmark(hermidata);
         debugLog("Added bookmark entry.");
@@ -123,9 +129,9 @@ async function replaceBookmark(hermidata: HermidataModel, decision: ShouldReplac
 
 
 
-export function shouldReplaceOrBlock(newEntry: InputArraySheetType, existingSheetRows: InputArraySheetType[], isSheet: true): ShouldReplaceOrBlockReturn
-export function shouldReplaceOrBlock(newEntry: InputArraySheetType, existingBookmarksRows: chrome.bookmarks.BookmarkTreeNode[], isSheet: false): ShouldReplaceOrBlockReturn
-export function shouldReplaceOrBlock(newEntry: InputArraySheetType, existingRows: chrome.bookmarks.BookmarkTreeNode[] | InputArraySheetType[], isSheet: boolean = true): ShouldReplaceOrBlockReturn {
+export function shouldReplaceOrBlock(newEntry: InputArraySheetType, existingSheetRows: InputArraySheetType[], isSheet: true, statusChanged?: ReadStatusChanged): ShouldReplaceOrBlockReturn
+export function shouldReplaceOrBlock(newEntry: InputArraySheetType, existingBookmarksRows: chrome.bookmarks.BookmarkTreeNode[], isSheet: false, statusChanged?: ReadStatusChanged): ShouldReplaceOrBlockReturn
+export function shouldReplaceOrBlock(newEntry: InputArraySheetType, existingRows: chrome.bookmarks.BookmarkTreeNode[] | InputArraySheetType[], isSheet: boolean = true, statusChanged?: ReadStatusChanged): ShouldReplaceOrBlockReturn {
     const [ title, chapter, url, date ] = [newEntry[0], newEntry[2], newEntry[3], newEntry[5]];
 
     const isSheetArray = (isSheet: boolean, _value: InputArraySheetType | chrome.bookmarks.BookmarkTreeNode): _value is InputArraySheetType => isSheet
@@ -157,7 +163,7 @@ export function shouldReplaceOrBlock(newEntry: InputArraySheetType, existingRows
 
         const chapterChanged = chapter !== oldChapterParsed;
 
-        if (chapterChanged) return { action: "replace", rowIndex: i + SHEET_FIRST_DATA_ROW, replacedURL: oldUrl, replaceID: id };
+        if (chapterChanged || statusChanged?.(i)) return { action: "replace", rowIndex: i + SHEET_FIRST_DATA_ROW, replacedURL: oldUrl, replaceID: id };
         
         else if (oldDate !== undefined && new Date(date).getTime() > new Date(oldDate).getTime()) return { action: "alert" };
         

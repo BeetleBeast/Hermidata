@@ -61,7 +61,8 @@ function createContextMenu(info: chrome.contextMenus.OnClickData, Settings: Sett
             // set the values from the tab
         Hermidata.SetFromTab({ currentChapter: chapter, pageTitle: title ?? "", url: url });
         Hermidata.SetDefaultContextMenuValues(date, tags, notes);
-        handleSaveNovel(Hermidata, { allowedSendSHeet: spreadSheetTarget, allowedSendBookmark: bookmarkTarget }, response => {
+        // the read status is the context menu default: on its own it must not overwrite the saved one
+        handleSaveNovel(Hermidata, { allowedSendSHeet: spreadSheetTarget, allowedSendBookmark: bookmarkTarget, statusIsDefault: true }, response => {
             if (response === true) debugLog("[Background - Context Menu]: Saved");
             else logConsoleError("[Background - Context Menu] Save failed:", response);
         });

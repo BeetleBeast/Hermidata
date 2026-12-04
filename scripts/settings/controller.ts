@@ -80,6 +80,8 @@ export class BuildController {
         this.openImport_Export?.addEventListener('click', (e) => this.navigateTo(e, 'import-export'));
         this.openBrowserBookmarkImport?.addEventListener('click', (e) => this.navigateTo(e, 'browser-bookmark-import'));
         this.goToAccountSettings?.addEventListener('click', () => this.openSpreadsheetUrlSettings());
+        // dispatched by Extension Behavior, which is built first
+        document.addEventListener('hermidata:bookmark-target-changed', e => this.setFolderMappingAvailable((e as CustomEvent<boolean>).detail));
 
         this.cancelResetDialog?.addEventListener('click', () => this.closeResetDialog());
         this.resetBtn?.addEventListener('click', () => this.resetPage(this.currentSection));
@@ -142,6 +144,13 @@ export class BuildController {
                 }
             }
         }
+    }
+
+    /** Folder Mapping only places browser bookmarks, so it is closed while that save target is off */
+    private setFolderMappingAvailable(available: boolean) {
+        if (this.openFolderMapping) this.openFolderMapping.disabled = !available;
+        const reason = getElement<HTMLParagraphElement>('#folderMappingUnavailable');
+        if (reason) reason.hidden = available;
     }
 
     private async openSpreadsheetUrlSettings() {

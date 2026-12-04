@@ -383,7 +383,12 @@ export class ExtensionBehavior extends Build {
         const browserBookmark = settings.ExtensionBehaviour.SaveTarget.BrowserBookmark;
         setElement<HTMLInputElement>("#SaveToGoogleSpreadsheet", el => el.checked = googleSpreadsheet);
         setElement<HTMLInputElement>("#SaveToBrowserBookmark", el => el.checked = browserBookmark);
-        this.bookmarkTitleFormat.setEnabled(browserBookmark);
+        this.applyBookmarkTarget(browserBookmark);
+    }
+    /** The parts that only apply to browser bookmarks follow that save target */
+    private applyBookmarkTarget(enabled: boolean) {
+        this.bookmarkTitleFormat.setEnabled(enabled);
+        document.dispatchEvent(new CustomEvent("hermidata:bookmark-target-changed", { detail: enabled }));
     }
 
     // Enable Light Mode
@@ -645,7 +650,7 @@ export class ExtensionBehavior extends Build {
         updatedSettings.ExtensionBehaviour.SaveTarget[settingsTarget] = isChecked;
 
         if (target === "Spreadsheet") this.updateSpreadsheetReminder(isChecked, updatedSettings.AccountAndConnections.spreadsheetUrl);
-        if (target === "Bookmark") this.bookmarkTitleFormat.setEnabled(isChecked);
+        if (target === "Bookmark") this.applyBookmarkTarget(isChecked);
         await this.db.setSettings(updatedSettings);
         if (target === "Spreadsheet") document.dispatchEvent(new CustomEvent("hermidata:spreadsheet-target-changed", { detail: isChecked }));
     }
