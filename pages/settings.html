@@ -31,7 +31,8 @@
             <div role="heading" aria-level="2" class="nav-group-title">Library organization</div>
             <button id="openContentTypes_Statuses" class="openLink nav-item" data-active="false" type="button">Content Types & Statuses</button>
             <button id="openTagManagement" class="openLink nav-item" data-active="false" type="button">Tag Management</button>
-            <button id="openFolderMapping" class="openLink nav-item" data-active="false" type="button">Folder Mapping</button>
+            <button id="openFolderMapping" class="openLink nav-item" data-active="false" type="button" aria-describedby="folderMappingUnavailable">Folder Mapping</button>
+            <p id="folderMappingUnavailable" class="nav-item-reason" hidden>Needs the "Browser bookmark" save target. Turn it on under Extension Behavior.</p>
             <div role="heading" aria-level="2" class="nav-group-title">Data</div>
             <button id="openImport_Export" class="openLink nav-item" data-active="false" type="button">Import & Export</button>
             <button id="openBrowserBookmarkImport" class="openLink nav-item" data-active="false" type="button">Import from Browser bookmarks</button>

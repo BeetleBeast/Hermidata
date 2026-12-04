@@ -63,9 +63,8 @@ export class Detail extends LibraryBuilder {
         const button = document.getElementById('hermidata-readLatest-btn');
         if (!button) throw new Error("Read latest chapter button does not exist");
 
-        button.addEventListener('click', () => {
-            openLink(this.hermidata.GetLatestRssFeed()?.latestItem?.link ?? this.hermidata.GetUrl(), 'newTab');
-        });
+        // the marker in use is the one used last, not the newest release of a feed
+        button.addEventListener('click', () => this.hermidata.jumpToUrl());
     }
 
     private populateLatestRelease() {

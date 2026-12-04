@@ -117,7 +117,7 @@ async function saveNovel(data: Hermidata, args: SaveTargetOptions): Promise<Save
     
     if (args.allowedSendSHeet) {
         try {
-            await writeToSheet(hermidata);
+            await writeToSheet(hermidata, args.statusIsDefault);
         } catch (err) {
             logConsoleError('[Background] Sheet write failed:', err);
             errors.push(`Sheet sync failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -125,7 +125,7 @@ async function saveNovel(data: Hermidata, args: SaveTargetOptions): Promise<Save
     }
     if (args.allowedSendBookmark) {
         try {
-            await writeToBookmarks(hermidata);
+            await writeToBookmarks(hermidata, args.statusIsDefault);
         } catch (err) {
             logConsoleError('[Background] Bookmark write failed:', err);
             errors.push(`Bookmark save failed: ${err instanceof Error ? err.message : String(err)}`);

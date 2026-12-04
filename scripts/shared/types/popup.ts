@@ -458,6 +458,8 @@ export type ShouldReplaceReturn = {
     replaceID: string | undefined;
 }
 export type  ShouldReplaceOrBlockReturn = ShouldBlockReturn | ShouldReplaceReturn;
+/** Whether the existing sheet row or bookmark at this index holds another read status than the save */
+export type ReadStatusChanged = (rowIndex: number) => boolean;
 
 
 /**
@@ -506,6 +508,8 @@ export type OnlyPlainHermidata = Only<Hermidata, HermidataModel>;
 export type SaveTargetOptions = {
     allowedSendSHeet: boolean;
     allowedSendBookmark: boolean;
+    /** The read status is a default, not picked for this item: on its own it changes nothing */
+    statusIsDefault?: boolean;
 };
 
 export type SaveNovelResponse = true | { success: false; errors: string[] };

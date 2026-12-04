@@ -53,6 +53,21 @@ nav {
     border-color: var(--border);
 }
 
+.nav-item:disabled,
+.nav-item:disabled:hover {
+    color: var(--text-muted);
+    background: transparent;
+    border-color: transparent;
+    cursor: not-allowed;
+}
+
+.nav-item-reason {
+    grid-column: 1 / -1;
+    margin: 0 12px 4px;
+    color: var(--text-muted);
+    font-size: 0.75rem;
+}
+
 .main.content {
     min-width: 0;
     padding: 30px;
