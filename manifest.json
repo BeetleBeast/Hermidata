@@ -42,6 +42,11 @@
         "scripts": ["dist/scripts/background.js"],
         "type": "module"
     },
+    "icons": {
+        "16": "assets/icon/icon16.png",
+        "48": "assets/icon/icon48.png",
+        "128": "assets/icon/icon128.png"
+    },
     "action": {
         "default_popup": "dist/pages/popup.html",
         "default_icon": {
