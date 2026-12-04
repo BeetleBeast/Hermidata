@@ -23,9 +23,11 @@ tests/data/*
 tests/test-data/*
 # local WebDAV test server data (npm run sync:server)
 .dav-server/
-# graphify: ignore machine-local and regenerable output. graph.json,
-# GRAPH_REPORT.md and manifest.json stay trackable so the graph can be shared.
+# graphify: ignore machine-local and regenerable output. Only graph.json
+# stays tracked so the graph can be shared.
 # To keep the whole folder out of git instead, replace these lines with: graphify-out/
+graphify-out/GRAPH_REPORT.md
+graphify-out/manifest.json
 graphify-out/cache/
 graphify-out/cost.json
 graphify-out/graph.html
