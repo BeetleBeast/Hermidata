@@ -3,7 +3,7 @@
 Ready-to-paste text for the Chrome Web Store and Firefox Add-ons (AMO), plus the review forms and checklists.
 Everything here matches the code as of version 0.29.0. Privacy policy: [privacy-policy.md](privacy-policy.md).
 
-<!-- TODO: once the policy is hosted, put its public URL here and in both store dashboards. -->
+<!-- TODO: put the privacy policy URL (https://beetlebeast.github.io/Hermidata/privacy-policy.html) in both store dashboards. -->
 
 ---
 
@@ -62,10 +62,8 @@ PRIVACY
 
 Works on Chrome, Edge, Brave and other Chromium browsers, and on Firefox 121 or newer.
 
-Privacy policy: <!-- TODO: hosted policy URL -->
+Privacy policy: https://beetlebeast.github.io/Hermidata/privacy-policy.html
 ```
-
-<!-- TODO: AMO rejects HTML comments in listing text. Replace the policy URL placeholder before pasting. -->
 
 ---
 
@@ -148,7 +146,7 @@ Certifications (tick all three):
 - [x] I do not use or transfer user data for purposes unrelated to my item's single purpose.
 - [x] I do not use or transfer user data to determine creditworthiness or for lending purposes.
 
-Privacy policy URL: <!-- TODO: hosted policy URL -->
+Privacy policy URL: https://beetlebeast.github.io/Hermidata/privacy-policy.html
 
 ### Firefox: `data_collection_permissions`
 
@@ -207,11 +205,10 @@ Google Cloud Console under **Google Auth Platform** (OAuth consent screen) for c
 `10068474315-qegara9du372dg55gv3tur6keuegke4n`.
 
 - [ ] **App name and logo** match the store listing (Hermidata, `icon128.png`, which Google wants at 120×120).
-- [ ] **User support email** and **developer contact email**. <!-- TODO: choose an email; Google requires one. -->
+- [ ] **User support email** and **developer contact email**: `hermidata.support@gmail.com`.
 - [ ] **App homepage URL**, on a domain you own and have verified, that describes the app and links to the
-      privacy policy. A GitHub Pages site such as `https://beetlebeast.github.io/Hermidata/` works.
-      <!-- TODO: decide the homepage. A github.com repo page can't be verified as your domain. -->
-- [ ] **Privacy policy URL**, on the same verified domain, which must say how the app uses Google user data.
+      privacy policy. Use `https://beetlebeast.github.io/Hermidata/`.
+- [ ] **Privacy policy URL** (`https://beetlebeast.github.io/Hermidata/privacy-policy.html`), on the same verified domain, which must say how the app uses Google user data.
       [privacy-policy.md](privacy-policy.md) section 2.1 covers this.
 - [ ] **Authorized domains**: the homepage/policy domain (e.g. `beetlebeast.github.io`), verified in Google Search
       Console.
