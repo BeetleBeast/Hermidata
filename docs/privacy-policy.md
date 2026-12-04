@@ -180,14 +180,20 @@ See [docs/sync.md](sync.md#encryption-optional) for details.
 
 ## 5. Permissions
 
-Hermidata asks for these browser permissions: `contextMenus`, `bookmarks`, `activeTab`, `identity`, `storage`,
-`tabs`, `scripting`, `notifications`, `cookies`, `alarms`, `declarativeNetRequestWithHostAccess`, access to all
-websites, and access to `*.googleapis.com`. Each one is explained, with the code that uses it, in
-[docs/store-listing.md](store-listing.md#permission-justifications).
-
-In short: all-sites access lets it detect feeds on the page you're on and download the feeds you follow. The
-`cookies` permission is used on Firefox to open a saved page in the same container you're in, and reads no
-cookies.
+| Permission | What Hermidata uses it for |
+| --- | --- |
+| `contextMenus` | The "Save to Hermidata" item when you right-click a link |
+| `bookmarks` | Creating bookmarks for saved entries (if you turn it on) and importing your bookmarks |
+| `activeTab`, `tabs` | Reading the current tab's title and URL to save it, opening saved chapters, the toolbar badge |
+| `scripting` | Reading your scroll position when saving, and scrolling back to it when you reopen the chapter |
+| `identity` | Signing in to Google, only for Google Sheets saving |
+| `storage` | Your settings, sync choice and sign-in details (see [section 1](#1-what-hermidata-stores-and-where)) |
+| `notifications` | New-chapter notifications (if you turn them on) and sync warnings |
+| `cookies` | Firefox only: opening a saved page in the same container you're in. No cookies are read |
+| `alarms` | Scheduling feed checks and sync in the background |
+| `declarativeNetRequestWithHostAccess` | Removing the extension `Origin` header from its own MangaUpdates requests (see [section 2.6](#26-title-lookups-anilist-and-mangaupdates-only-if-you-turn-them-on)) |
+| Access to all websites | Detecting feeds on the page you're on, downloading the feeds you follow, cover images, your WebDAV server |
+| Access to `*.googleapis.com` | The Google Sheets API, only for Google Sheets saving |
 
 ---
 
