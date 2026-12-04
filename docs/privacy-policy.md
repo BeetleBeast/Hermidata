@@ -1,7 +1,6 @@
 # Hermidata privacy policy
 
-<!-- TODO: effective date, e.g. "Effective: 2026-12-01". Pick the date you publish this page. -->
-**Effective date:** <!-- TODO: date -->
+**Effective date:** 2026-12-04
 
 Hermidata is a browser extension for Chrome (and other Chromium-based browsers) and Firefox that tracks your
 reading and watching progress across novels, manga, anime and other serialized content.
@@ -243,15 +242,12 @@ children included. Everything it stores stays in your own browser and the servic
 
 If Hermidata starts handling data differently, this page is updated before that version is released, and the
 effective date at the top changes. The history of this file is public in the
-[GitHub repository](https://github.com/BeetleBeast/Hermidata/commits/main/docs/privacy-policy.md).
-
-<!-- TODO: check this history link works once the file is on main (or point it at the branch you host from). -->
+[GitHub repository](https://github.com/BeetleBeast/Hermidata/commits/Development/docs/privacy-policy.md).
 
 ---
 
 ## 9. Contact
 
 Questions or concerns: open an issue at
-[github.com/BeetleBeast/Hermidata/issues](https://github.com/BeetleBeast/Hermidata/issues).
-
-<!-- TODO: Google OAuth verification and some store forms ask for a contact email. Add one here if you want to give one. -->
+[github.com/BeetleBeast/Hermidata/issues](https://github.com/BeetleBeast/Hermidata/issues), or email
+[hermidata.support@gmail.com](mailto:hermidata.support@gmail.com).

@@ -1,7 +1,6 @@
 # Hermidata terms of service
 
-<!-- TODO: effective date, the same as the privacy policy's. -->
-**Effective date:** <!-- TODO: date -->
+**Effective date:** 2026-12-04
 
 These terms cover your use of the Hermidata browser extension ("Hermidata"). By installing or using Hermidata,
 you agree to them. If you don't agree, don't use it.
@@ -39,12 +38,12 @@ website or another service.
 ## 5. Changes
 
 These terms may be updated. When they are, the effective date at the top changes. The history of this page is
-public in the [GitHub repository](https://github.com/BeetleBeast/Hermidata/commits/main/docs/terms-of-service.md).
+public in the [GitHub repository](https://github.com/BeetleBeast/Hermidata/commits/Development/docs/terms-of-service.md).
 Continuing to use Hermidata after a change means you accept the new terms.
 
 ## 6. Contact
 
-Questions about these terms: [open an issue](https://github.com/BeetleBeast/Hermidata/issues).
+Questions about these terms: [open an issue](https://github.com/BeetleBeast/Hermidata/issues) or email
+[hermidata.support@gmail.com](mailto:hermidata.support@gmail.com).
 
-<!-- TODO: if you add a contact email to the privacy policy, add it here too. -->
 <!-- TODO: optional: name a governing law / jurisdiction if you want one. This draft leaves it out. -->
