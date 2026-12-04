@@ -1,5 +1,5 @@
 # GitHub Pages (Jekyll) settings for the docs/ folder.
-# Pages: repo Settings -> Pages -> Deploy from a branch -> <branch> / docs
+# Pages: repo Settings -> Pages -> Deploy from a branch -> main / docs
 
 title: Hermidata
 description: Track your reading progress for web novels, manga and anime, chapter by chapter.

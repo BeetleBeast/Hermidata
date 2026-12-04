@@ -242,7 +242,7 @@ children included. Everything it stores stays in your own browser and the servic
 
 If Hermidata starts handling data differently, this page is updated before that version is released, and the
 effective date at the top changes. The history of this file is public in the
-[GitHub repository](https://github.com/BeetleBeast/Hermidata/commits/Development/docs/privacy-policy.md).
+[GitHub repository](https://github.com/BeetleBeast/Hermidata/commits/main/docs/privacy-policy.md).
 
 ---
 

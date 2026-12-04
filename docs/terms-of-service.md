@@ -38,7 +38,7 @@ website or another service.
 ## 5. Changes
 
 These terms may be updated. When they are, the effective date at the top changes. The history of this page is
-public in the [GitHub repository](https://github.com/BeetleBeast/Hermidata/commits/Development/docs/terms-of-service.md).
+public in the [GitHub repository](https://github.com/BeetleBeast/Hermidata/commits/main/docs/terms-of-service.md).
 Continuing to use Hermidata after a change means you accept the new terms.
 
 ## 6. Contact
