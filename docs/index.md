@@ -4,10 +4,14 @@ Hermidata is a free, open-source browser extension for Chrome (and other Chromiu
 tracks your reading and watching progress for web novels, manga, anime and other serialized content, chapter by
 chapter.
 
-<!-- TODO: add the store links once published:
-- [Chrome Web Store](...)
-- [Firefox Add-ons](...)
--->
+## Install
+
+Search for **Hermidata** in your browser's extension store:
+
+- **Chrome, Edge, Brave and other Chromium-based browsers:** Chrome Web Store
+- **Firefox 121 or newer:** Firefox Add-ons
+
+<!-- TODO: turn the two store names into links once the listings are live (also in README.md). -->
 
 ## What it does
 

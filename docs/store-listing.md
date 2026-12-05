@@ -252,7 +252,7 @@ OPTIONAL FEATURES THAT CONTACT OTHER SERVICES (all off by default)
 - Alternative-title lookup and MangaUpdates release feeds: send an entry's title to graphql.anilist.co and api.mangaupdates.com. The declarativeNetRequest session rule only removes the Origin header from the extension's own requests to api.mangaupdates.com, which refuses extension origins.
 
 HOW TO TEST
-1. Load the extension: Chrome, chrome://extensions → Developer mode → Load unpacked → select the folder that contains manifest.json. Firefox, about:debugging → This Firefox → Load Temporary Add-on → select manifest.json. (Building from source: npm install, then npm run build, which writes dist/. The manifest at the project root points into dist/.)
+1. Install the submitted package. (Building from source: npm ci, then npm run build, which writes dist/. The manifest at the project root points into dist/.)
 2. Open a chapter page of any web novel or manga site.
 3. Click the Hermidata toolbar icon (or press Alt+Shift+H). The title and chapter are filled in from the page. Click Save.
 4. Open the Library (Alt+Shift+L) to see the entry. The toolbar icon changes on that page to show it's saved.
@@ -261,4 +261,4 @@ HOW TO TEST
 No account or login is needed for any of the above. Google Sheets and WebDAV sync are optional and need the reviewer's own Google account or WebDAV server.
 ```
 
-<!-- TODO: if you submit a packaged zip rather than the source tree, adjust step 1 (the zip from tools/ may have its own layout). Also consider a short screen recording for reviewers. -->
+<!-- TODO: consider a short screen recording for reviewers. -->
