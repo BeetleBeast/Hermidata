@@ -17,7 +17,11 @@ export type RegexConfig = {
     stripReadOnline: RegExp,
     trailingJunkRegex: RegExp,
     trailingBareKeywordRegex: RegExp,
-    cjkChapterRegex: RegExp
+    cjkChapterRegex: RegExp,
+    watchWordRegex: RegExp,
+    streamingPhraseRegex: RegExp,
+    streamingSitePrefixRegex: RegExp,
+    leadingWatchRegex: RegExp
 }
 /**
  * @fileoverview Types

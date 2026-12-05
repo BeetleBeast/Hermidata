@@ -56,6 +56,9 @@ describe('trimTitle: title words colliding with keyword/junk lists', () => {
         ["Sword Art Online - Chapter 5", "Sword Art Online"],
         // cleanTitleKeywordStart strips a leading "comic"/"manga"/"novel"/"anime"
         ["Comic Girls Chapter 5", "Comic Girls"],
+        // a hyphen inside the word is not a separator after the keyword
+        ["Anime-Gataris", "Anime-Gataris"],
+        ["Watch Anime-Gataris English Sub/Dub online Free", "Anime-Gataris"],
         // junkRegex drops the whole part if it contains the word "page" or "bin"
         ["The Page Turner Chapter 3 | Asura Scans", "The Page Turner"],
         // chapterRemoveRegexV3 spans from the FIRST keyword match to the LAST
@@ -112,6 +115,79 @@ describe('trimTitle: other gaps', () => {
         ["進撃の巨人 第5話", "進撃の巨人"],
     ])('%s → %s', (input, expected) => {
         expect(trim(input).title).toBe(expected);
+    });
+});
+
+describe.each([
+    '',
+    'https://aniwave.to/watch/abc',
+    'https://aniwatch.to/watch/abc',
+    'https://hianime.to/watch/abc',
+])('trimTitle: anime streaming page titles (url "%s")', (url) => {
+    it.each([
+        ["Watch Summoned to Another World for a Second Time English Sub/Dub online Free on Aniwatch.to", "Summoned to Another World for a Second Time"],
+        ["Watch Solo Leveling in HD Online for Free", "Solo Leveling"],
+        ["Watch Sword Art Online English Sub/Dub online Free on Aniwatch.to", "Sword Art Online"],
+        ["Watch Watch Dogs Online Free", "Watch Dogs"],
+        // each form of the streaming phrase
+        ["Watch One Piece English Subbed online Free on HiAnime.to", "One Piece"],
+        ["Watch Hand Shakers English Dubbed Online Free", "Hand Shakers"],
+        ["Watch Bleach - English Sub/Dub online Free", "Bleach"],
+        ["Watch Bleach | English Sub/Dub online Free", "Bleach"],
+        // a chapter marker inside the streaming title is still removed
+        ["Watch Solo Leveling Episode 5 English Sub online Free on HiAnime.to", "Solo Leveling"],
+        ["Watch The Eminence in Shadow Season 2 Episode 5 English Sub/Dub online Free", "The Eminence in Shadow Season 2"],
+        // wrapped titles holding the streaming words themselves (watch, online, free, english, in, on, for)
+        ["Watch Sword Art Online in HD Online for Free", "Sword Art Online"],
+        ["Watch Sword Art Online Online Free", "Sword Art Online"],
+        ["Watch Sword Art Online Alternative: Gun Gale Online English Sub/Dub online Free on HiAnime.to", "Sword Art Online Alternative: Gun Gale Online"],
+        ["Watch Free! English Sub/Dub online Free on HiAnime.to", "Free!"],
+        ["Watch Born Free in HD Online for Free", "Born Free"],
+        ["Watch Free for All Online Free", "Free for All"],
+        ["Watch English Teacher English Sub/Dub online Free", "English Teacher"],
+        ["Watch Made in Abyss in HD Online for Free", "Made in Abyss"],
+        ["Watch In/Spectre in HD Online for Free", "In/Spectre"],
+        ["Watch Ghost in the Shell English Sub/Dub online Free on Aniwatch.to", "Ghost in the Shell"],
+        ["Watch Attack on Titan Season 3 Part 2 English Sub/Dub online Free on Aniwatch.to", "Attack on Titan Season 3 Part 2"],
+        ["Watch The Night Watch English Sub/Dub online Free on Aniwatch.to", "The Night Watch"],
+        ["Watch Watch Me! English Sub/Dub online Free", "Watch Me!"],
+        // real titles that share words with the streaming wording
+        ["Sword Art Online", "Sword Art Online"],
+        ["Sword Art Online Alternative: Gun Gale Online", "Sword Art Online Alternative: Gun Gale Online"],
+        ["Destiny Unchain Online", "Destiny Unchain Online"],
+        ["Watch Me!", "Watch Me!"],
+        ["The Night Watch", "The Night Watch"],
+        ["Free!", "Free!"],
+        ["Born Free", "Born Free"],
+        ["Made in Abyss", "Made in Abyss"],
+        ["Attack on Titan", "Attack on Titan"],
+    ])('%s → %s', (input, expected) => {
+        expect(trim(input, url).title).toBe(expected);
+    });
+});
+
+describe('trimTitle: manga and novel titles holding streaming words', () => {
+    it.each([
+        ["Watch Out! Chapter 12 - Read Manga Online", "Watch Out!"],
+        ["Night Watch Chapter 3 | Asura Scans", "Night Watch"],
+        ["In the Land of Leadale Chapter 4", "In the Land of Leadale"],
+        ["Online Game Hero Chapter 3", "Online Game Hero"],
+        ["Free Life Fantasy Online Chapter 5", "Free Life Fantasy Online"],
+        ["Sub Zero Chapter 3", "Sub Zero"],
+        ["HD Remaster Chapter 2", "HD Remaster"],
+    ])('%s → %s', (input, expected) => {
+        expect(trim(input).title).toBe(expected);
+    });
+});
+
+describe('trimTitle: site name in front of a streaming page title', () => {
+    const input = "Aniwave - The Eminence in Shadow Season 2 Watch Anime Online";
+
+    it('removes it when it is the site of the URL', () => {
+        expect(trim(input, 'https://aniwave.to/watch/abc').title).toBe("The Eminence in Shadow Season 2");
+    });
+    it.each(['', 'https://hianime.to/watch/abc'])('keeps it when the URL does not name that site ("%s")', (url) => {
+        expect(trim(input, url).title).toBe("Aniwave - The Eminence in Shadow Season 2");
     });
 });
 
