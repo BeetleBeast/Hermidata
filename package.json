@@ -23,16 +23,16 @@
   "license": "MIT",
   "dependencies": {
     "@jaames/iro": "^5.5.2",
-    "fast-xml-parser": "^5.11.1",
-    "idb": "^8.0.3"
+    "fast-xml-parser": "^5.12.1",
+    "idb": "^8.0.4"
   },
   "devDependencies": {
-    "@types/chrome": "^0.1.40",
-    "@types/firefox-webext-browser": "^143.0.0",
-    "@types/node": "^25.6.0",
-    "concurrently": "^10.0.5",
-    "typescript": "^6.0.2",
-    "vite": "^8.0.8",
-    "vitest": "^4.1.4"
+    "@types/chrome": "^0.1.43",
+    "@types/firefox-webext-browser": "^143.0.1",
+    "@types/node": "^25.9.12",
+    "concurrently": "^10.1.0",
+    "typescript": "^6.0.3",
+    "vite": "^8.4.1",
+    "vitest": "^4.1.12"
   }
 }
