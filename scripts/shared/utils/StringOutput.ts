@@ -529,7 +529,7 @@ export class TrimTitle {
         return true;
     }
     private static splitTitleByCommonSeparators(title: string, regexUsed: RegexConfig): string[] {
-        const cleanString = TrimTitle.CleanString(title);
+        const cleanString = TrimTitle.stripStreamingWording(TrimTitle.CleanString(title), regexUsed);
 
         // chapterRegex is global, so use replace() (which resets lastIndex) instead of test()
         const stripChapter = (s: string) => s.replace(regexUsed.chapterRegex, '').trim();
@@ -869,7 +869,7 @@ export class TrimTitle {
         const regexUsed: RegexConfig = TrimTitle.setRegexConfig(siteName);
 
         // spilt title
-        const parts = TrimTitle.splitTitleByCommonSeparators(TrimTitle.stripStreamingWording(title, regexUsed), regexUsed);
+        const parts = TrimTitle.splitTitleByCommonSeparators(title, regexUsed);
 
         // Remove junk and site name
         const filtered = TrimTitle.removeJunkAndSiteName(parts, regexUsed);
