@@ -13,7 +13,7 @@ export default defineConfig(({ mode }) => {
             sourcemap: isDev,
             minify: !isDev,
             rollupOptions: {
-                input: { content: resolve(__dirname, 'scripts/content/content.ts'), },
+                input: { content: resolve(import.meta.dirname, 'scripts/content/content.ts'), },
                 output: { format: 'iife', entryFileNames: 'scripts/[name].js', chunkFileNames: 'scripts/chunks/[name].js', assetFileNames: 'assets/[name].[ext]' }
             }
         }

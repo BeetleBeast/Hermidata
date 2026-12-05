@@ -18,13 +18,13 @@ export default defineConfig(({ mode }) => {
             rollupOptions: {
                 input: {
                     // HTML pages — Vite finds the .ts files inside them automatically
-                    popup:      resolve(__dirname, 'pages/popup.html'),
-                    settings:   resolve(__dirname, 'pages/settings.html'),
-                    library:    resolve(__dirname, 'pages/Library.html'),
-                    Overview:   resolve(__dirname, 'pages/Overview.html'),
-                    readingList: resolve(__dirname, 'pages/ReadingList.html'),
+                    popup:      resolve(import.meta.dirname, 'pages/popup.html'),
+                    settings:   resolve(import.meta.dirname, 'pages/settings.html'),
+                    library:    resolve(import.meta.dirname, 'pages/Library.html'),
+                    Overview:   resolve(import.meta.dirname, 'pages/Overview.html'),
+                    readingList: resolve(import.meta.dirname, 'pages/ReadingList.html'),
                     // Background has no HTML, so it's listed directly
-                    background: resolve(__dirname, 'scripts/background/background.ts'),
+                    background: resolve(import.meta.dirname, 'scripts/background/background.ts'),
                 },
                 output: {
                     format: 'es',
