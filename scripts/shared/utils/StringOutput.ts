@@ -529,7 +529,7 @@ export class TrimTitle {
         return true;
     }
     private static splitTitleByCommonSeparators(title: string, regexUsed: RegexConfig): string[] {
-        const cleanString = TrimTitle.CleanString(title);
+        const cleanString = TrimTitle.stripStreamingWording(TrimTitle.CleanString(title), regexUsed);
 
         // chapterRegex is global, so use replace() (which resets lastIndex) instead of test()
         const stripChapter = (s: string) => s.replace(regexUsed.chapterRegex, '').trim();
@@ -654,8 +654,9 @@ export class TrimTitle {
         // so titles like "The Page Turner" are no longer dropped
         const junkRegex = new RegExp(String.raw`^\s*(?:(?:${keywordPattern})\s+)?(?:${junkKeywordPattern})\s*$`, 'i');
 
-        // keyword only counts at the start if followed by a separator, or if it is the whole part ("Comic Girls" is kept)
-        const cleanTitleKeywordStart = new RegExp(String.raw`^\s*(?:${keywordPattern})\b\s*(?:[:|\-–—]\s*|$)`, 'i');
+        // keyword only counts at the start if followed by a separator, or if it is the whole part ("Comic Girls" is kept);
+        // the separator needs a space after it, so a hyphenated title like "Anime-Gataris" is kept too
+        const cleanTitleKeywordStart = new RegExp(String.raw`^\s*(?:${keywordPattern})\b\s*(?:[:|\-–—]\s+|$)`, 'i');
         // at the end it only counts after a separator
         const cleanTitleKeywordEnd   = new RegExp(String.raw`\s*[:|\-–—]\s*(?:${keywordPattern})\s*$`, 'i');
         // a chapter keyword with nothing after it: "The Maid is a Vampire Chapter"
@@ -673,6 +674,19 @@ export class TrimTitle {
             .map(ch => String.raw`${ch}[\s._-]*`)
             .join("")}\b`, 'i');
 
+        // Anime streaming page titles: "Watch <title> English Sub/Dub online Free on <site>"
+        const watchWordRegex = /\bwatch\b/i;
+        const streamingWords = ['english', 'eng', 'subbed', 'dubbed', 'sub', 'dub', 'online', 'free', 'for', 'in', 'hd', 'watch', 'anime'];
+        // starts at a phrase no title ends on, then only streaming words and "on <site>" up to the end
+        const streamingPhraseRegex = new RegExp(
+            String.raw`\s+(?:english\s+(?:sub|dub)(?:bed)?|in\s+hd|watch\s+anime\s+online|online(?:\s+for)?\s+free)\b` +
+            String.raw`(?:[\s/]+(?:${streamingWords.join('|')})\b)*` +
+            String.raw`(?:\s+on\s+\S+)?\s*$`,
+            'i'
+        );
+        const streamingSitePrefixRegex = new RegExp(String.raw`^\s*${siteName}\s+-\s+`, 'i');
+        const leadingWatchRegex = /^\s*watch\s+/i;
+
         return {
             chapterRemoveRegexV3,
             chapterRegex,
@@ -685,8 +699,24 @@ export class TrimTitle {
             stripReadOnline,
             trailingJunkRegex,
             trailingBareKeywordRegex,
-            cjkChapterRegex
+            cjkChapterRegex,
+            watchWordRegex,
+            streamingPhraseRegex,
+            streamingSitePrefixRegex,
+            leadingWatchRegex
         }
+    }
+    /**
+     * Removes anime streaming wording around a title. The leading "<site> - " and "Watch " are only removed
+     * when a trailing streaming phrase was found, so titles like "Watch Me!" stay whole.
+     */
+    private static stripStreamingWording(title: string, regexUsed: RegexConfig): string {
+        if (!regexUsed.watchWordRegex.test(title)) return title;
+
+        const withoutPhrase = title.replace(regexUsed.streamingPhraseRegex, '');
+        if (withoutPhrase === title) return title;
+
+        return withoutPhrase.replace(regexUsed.streamingSitePrefixRegex, '').replace(regexUsed.leadingWatchRegex, '');
     }
     private static removeJunkAndSiteName(parts: string[], regexUsed: RegexConfig) {
         let filtered = parts
@@ -840,7 +870,7 @@ export class TrimTitle {
 
         // spilt title
         const parts = TrimTitle.splitTitleByCommonSeparators(title, regexUsed);
-        
+
         // Remove junk and site name
         const filtered = TrimTitle.removeJunkAndSiteName(parts, regexUsed);
 

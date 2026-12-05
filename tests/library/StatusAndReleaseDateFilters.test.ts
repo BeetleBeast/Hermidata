@@ -147,10 +147,16 @@ describe('the chapter completion box', () => {
     const html = readFileSync(new URL('../../pages/Library.html', import.meta.url), 'utf8');
     const label = html.match(/<h4 id="ChapterCompletion-filter-label">([^<]*)<\/h4>/)?.[1] ?? '';
     const input = html.match(/<input id="ChapterCompletion-filter"[^>]*>/)?.[0] ?? '';
+    const percentField = html.match(/<div class="percent-field">([\s\S]*?)<\/div>/)?.[1] ?? '';
+
+    it('has a short label, so it is not cut off', () => {
+        expect(label).toBe('chapters read');
+    });
 
     it('says it is a percentage, as the filter compares one', () => {
-        expect(label).toContain('%');
-        expect(label).not.toBe('Minimum chapters read');
+        expect(input).toMatch(/title="[^"]*percent[^"]*"/);
+        expect(percentField).toContain('id="ChapterCompletion-filter"');
+        expect(percentField).toMatch(/<span[^>]*>%<\/span>/);
     });
 
     it('takes 0 to 100 in whole steps', () => {
