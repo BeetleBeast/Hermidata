@@ -221,21 +221,43 @@ input[type=number]::-webkit-inner-spin-button {
 .main[aria-busy="true"] {
     cursor: progress;
 }
+/* the field is masked down to a bar as wide as the text it hints at */
 input.autoInput[data-loading="true"],
 select.autoInput[data-loading="true"] {
     color: transparent;
     background-image: var(--loading-shimmer);
     background-size: 200% 100%;
-    animation: loading-shimmer 2s linear infinite;
+    animation: loading-shimmer 1.6s linear infinite, loading-fade-in 200ms ease 200ms both;
+    mask: var(--loading-bar-shape) var(--loading-bar-position, center) / var(--loading-bar-width, 60%) var(--loading-bar-height) no-repeat;
 }
 input.autoInput[data-loading="true"]::placeholder {
     color: transparent;
 }
+/* without options yet they are only as wide as their arrow: fill the cell, so the bar has room */
+select.autoInput[data-loading="true"] {
+    width: 100%;
+    --loading-bar-width: 45%;
+}
+#title { --loading-bar-width: 45%; }
+#chapter { --loading-bar-width: 40px; }
+#tags {
+    --loading-bar-width: 60px;
+    --loading-bar-position: left center;
+}
+#notes {
+    --loading-bar-width: 25%;
+    --loading-bar-position: 1% center;
+}
 @media (prefers-reduced-motion: reduce) {
     input.autoInput[data-loading="true"],
     select.autoInput[data-loading="true"] {
-        animation: none;
+        animation: loading-fade-in 200ms ease 200ms both;
+        background-image: linear-gradient(var(--loading-bar-color), var(--loading-bar-color));
     }
+}
+/* everything that is filled in by the load appears together ( aria-busy is only "false" once loading is over ) */
+.main[aria-busy="false"] :is(.autoInput, #chapterArrow, #tag-pill-container) {
+    animation: loading-fade-in 250ms ease-out;
 }
 #Type {
     cursor: pointer;
@@ -564,6 +586,9 @@ input.autoInput[data-loading="true"]::placeholder {
 .autocomplete-wrapper input {
     position: relative;
     z-index: 2;
+}
+/* see-through for the ghost text behind it, except while it shows its loading bar */
+.autocomplete-wrapper input:not([data-loading="true"]) {
     background: transparent !important;
 }
 
