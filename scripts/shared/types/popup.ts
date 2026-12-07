@@ -525,3 +525,12 @@ export type QueuedNovelSave = {
     args: SaveTargetOptions;
     result: Promise<SaveNovelResponse>;
 };
+
+/** `title`: the library has this title; `chapter`: also at the chapter on the page */
+export type TrackingState = 'untracked' | 'title' | 'chapter';
+
+export interface PageTracking {
+    state: TrackingState;
+    /** Bookmark colour of the matching item */
+    colour?: string;
+}

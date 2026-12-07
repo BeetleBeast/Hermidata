@@ -132,7 +132,7 @@ async function saveNovel(data: Hermidata, args: SaveTargetOptions): Promise<Save
         }
     }
     try {
-        await updateCurrentBookmarkAndIcon(hermidata.getBookmark().color, hermidata.GetUrl());
+        await updateCurrentBookmarkAndIcon();
     } catch (err) {
         logConsoleError('[Background] Icon update failed:', err);
     }

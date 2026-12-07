@@ -112,6 +112,9 @@ export type {
     RelatedEntry,
     RelatedRoles,
 
+    TrackingState,
+    PageTracking,
+
 } from "./popup";
 
 export type {
@@ -166,10 +169,6 @@ export type {
     RSSData,
     PickResultResponse,
 
-
-    FuzzyHermidataMatches,
-    FuzzyBookmarkMatches,
-    FuzzyMatchResult,
 
     HermidataMigrationConfiguration,
     ScalarConflict,
