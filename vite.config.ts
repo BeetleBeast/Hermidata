@@ -1,5 +1,8 @@
 import { defineConfig } from 'vitest/config'
-import { resolve } from 'node:path'
+import { dirname, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const rootDir = dirname(fileURLToPath(import.meta.url))
 
 // `npm run dev` builds with `--mode development`: source maps and readable output.
 // `npm run build` is the release build: minified, no source maps.
@@ -18,13 +21,13 @@ export default defineConfig(({ mode }) => {
             rollupOptions: {
                 input: {
                     // HTML pages — Vite finds the .ts files inside them automatically
-                    popup:      resolve(import.meta.dirname, 'pages/popup.html'),
-                    settings:   resolve(import.meta.dirname, 'pages/settings.html'),
-                    library:    resolve(import.meta.dirname, 'pages/Library.html'),
-                    Overview:   resolve(import.meta.dirname, 'pages/Overview.html'),
-                    readingList: resolve(import.meta.dirname, 'pages/ReadingList.html'),
+                    popup:      resolve(rootDir, 'pages/popup.html'),
+                    settings:   resolve(rootDir, 'pages/settings.html'),
+                    library:    resolve(rootDir, 'pages/Library.html'),
+                    Overview:   resolve(rootDir, 'pages/Overview.html'),
+                    readingList: resolve(rootDir, 'pages/ReadingList.html'),
                     // Background has no HTML, so it's listed directly
-                    background: resolve(import.meta.dirname, 'scripts/background/background.ts'),
+                    background: resolve(rootDir, 'scripts/background/background.ts'),
                 },
                 output: {
                     format: 'es',

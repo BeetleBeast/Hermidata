@@ -22,3 +22,11 @@
     transition: none;
 }
 
+/* --- page stuck in a Firefox container ( Container.ts ) --- */
+.container-warning {
+    margin: 0;
+    padding: 10px 16px;
+    text-align: center;
+    color: #fff;
+    background: #a33030;
+}

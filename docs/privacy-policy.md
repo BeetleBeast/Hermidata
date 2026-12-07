@@ -188,7 +188,7 @@ See [docs/sync.md](sync.md#encryption-optional) for details.
 | `identity` | Signing in to Google, only for Google Sheets saving |
 | `storage` | Your settings, sync choice and sign-in details (see [section 1](#1-what-hermidata-stores-and-where)) |
 | `notifications` | New-chapter notifications (if you turn them on) and sync warnings |
-| `cookies` | Firefox only: opening a saved page in the same container you're in. No cookies are read |
+| `cookies` | Firefox only: opening a saved page in the same container you're in, and keeping Hermidata's own pages out of containers. No cookies are read |
 | `alarms` | Scheduling feed checks and sync in the background |
 | `declarativeNetRequestWithHostAccess` | Removing the extension `Origin` header from its own MangaUpdates requests (see [section 2.6](#26-title-lookups-anilist-and-mangaupdates-only-if-you-turn-them-on)) |
 | Access to all websites | Detecting feeds on the page you're on, downloading the feeds you follow, cover images, your WebDAV server |

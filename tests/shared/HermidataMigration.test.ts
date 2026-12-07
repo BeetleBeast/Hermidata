@@ -4,7 +4,11 @@ import { removeHermidata, moveHermidata } from '../../scripts/shared/db/Storage'
 import { HermidataModel } from '../../scripts/shared/utils/HermidataSelector';
 import { generateHermidataHash } from '../../scripts/shared/utils/StringOutput';
 
+// the Library page's route to the database: a message to the background
+const background = vi.hoisted(() => ({ moveHermidata: vi.fn().mockResolvedValue(undefined) }));
+
 vi.mock('../../scripts/shared/db/Storage', () => ({
+    dbAccess: class { moveHermidata = background.moveHermidata; },
     getAllRawFeeds: vi.fn(),
     getHermidataViaKey: vi.fn(),
     removeHermidata: vi.fn().mockResolvedValue(undefined),
@@ -118,13 +122,13 @@ describe('HermidataMigration.mergeTwoHermidata after a novel type change', () =>
             removedIds: [keep.id, discard.id],
             addedId: expectedId,
         });
-        expect(moveHermidata).toHaveBeenCalledWith(discard.id, expectedId, expect.objectContaining({
+        expect(background.moveHermidata).toHaveBeenCalledWith(discard.id, expectedId, expect.objectContaining({
             id: expectedId,
             title: keep.title,
             novelType: 'Anime',
         }));
         // the kept record moves too, so its links follow it to the merged one
-        expect(moveHermidata).toHaveBeenCalledWith(keep.id, expectedId, expect.objectContaining({ id: expectedId }));
+        expect(background.moveHermidata).toHaveBeenCalledWith(keep.id, expectedId, expect.objectContaining({ id: expectedId }));
         expect(removeHermidata).not.toHaveBeenCalled();
     });
 
@@ -145,8 +149,8 @@ describe('HermidataMigration.mergeTwoHermidata after a novel type change', () =>
         );
 
         expect(result).toEqual({ merged: true, removedIds: [keep.id], addedId: expectedId });
-        expect(moveHermidata).toHaveBeenCalledWith(expectedId, expectedId, expect.objectContaining({ id: expectedId }));
-        expect(moveHermidata).toHaveBeenCalledWith(keep.id, expectedId, expect.objectContaining({ id: expectedId }));
+        expect(background.moveHermidata).toHaveBeenCalledWith(expectedId, expectedId, expect.objectContaining({ id: expectedId }));
+        expect(background.moveHermidata).toHaveBeenCalledWith(keep.id, expectedId, expect.objectContaining({ id: expectedId }));
         expect(removeHermidata).not.toHaveBeenCalled();
     });
 
@@ -171,12 +175,27 @@ describe('HermidataMigration.mergeTwoHermidata after a novel type change', () =>
             removedIds: [discard.id],
             addedId: keep.id,
         });
-        expect(moveHermidata).toHaveBeenCalledWith(discard.id, keep.id, expect.objectContaining({
+        expect(background.moveHermidata).toHaveBeenCalledWith(discard.id, keep.id, expect.objectContaining({
             id: keep.id,
             title: keep.title,
             novelType: keep.novelType,
         }));
         expect(removeHermidata).not.toHaveBeenCalled();
+    });
+
+    // a Library page in a Firefox container has its own IndexedDB, so a write from the page misses the library
+    it('writes a configured merge through the background, never from the page itself', async () => {
+        const keep = createHermidata('Manga');
+        const discard = createHermidata('Anime', 'Series Alt');
+
+        await HermidataMigration.mergeTwoHermidataWithConfiguration(keep, discard, {
+            keepId: keep.id,
+            removeId: discard.id,
+            resolutions: { title: 'A', novelType: 'A' },
+        });
+
+        expect(background.moveHermidata).toHaveBeenCalledWith(discard.id, keep.id, expect.objectContaining({ id: keep.id }));
+        expect(moveHermidata).not.toHaveBeenCalled();
     });
 });
 
