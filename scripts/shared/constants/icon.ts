@@ -2,7 +2,7 @@
 // Untracked pages show a grey blackletter H. A tracked title adds a flag on its right
 // stem in the bookmark colour; the tracked chapter colours the H as well.
 
-import type { TrackingState } from '../types/popup';
+import type { TrackingState } from '../types';
 
 /** Visible area for toolbar sizes: the artwork without the store padding. */
 export const ICON_TOOLBAR_VIEWBOX = { x: 10, y: 17, size: 106 } as const;

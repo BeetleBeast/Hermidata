@@ -3,7 +3,7 @@ import { CalcDiff } from "../popup/core/Past";
 import { getChapterFromTitle, isWebBookmark, TrimTitle } from "../shared/utils/StringOutput";
 import { getAllHermidata } from "../shared/db/Storage";
 import { HermidataModel } from "../shared/utils/HermidataSelector";
-import type { PageTracking, TrackingState } from "../shared/types/popup";
+import type { PageTracking, TrackingState } from "../shared/types";
 
 /**
  * How far the library tracks the page in this tab: its saved address or chapter ( `chapter` ),

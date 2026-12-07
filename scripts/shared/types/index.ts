@@ -112,6 +112,9 @@ export type {
     RelatedEntry,
     RelatedRoles,
 
+    TrackingState,
+    PageTracking,
+
 } from "./popup";
 
 export type {

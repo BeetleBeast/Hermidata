@@ -1,11 +1,10 @@
 /// <reference types="firefox-webext-browser" />
 import { logConsoleError } from "./ErrorMessage";
 import type { PickedElementData } from '../types/rss';
-import type { AnyNovelType, Hermidata, RegexConfig, TrimmedTitle } from '../types';
+import type { AnyNovelType, Hermidata, RegexConfig, TrimmedTitle, PageTracking } from '../types';
 import { HermidataModel } from './HermidataSelector';
 import { browserApi, ext } from './BrowserCompat';
 import { ICON_FLAG_COLOUR, ICON_FLAG_SHADE,ICON_LETTER_COLOUR, ICON_PATHS, ICON_STORE_VIEWBOX, ICON_TIE_SHADE, ICON_TOOLBAR_VIEWBOX } from '../constants/icon';
-import type { PageTracking } from '../types/popup';
 
 const CHAPTER_KEYWORDS = ['episode', 'chapter', 'chap', 'ch'] as const;
 const LOCALIZED_TITLE_KEYWORDS = ['chapitre', 'capitulo', 'kapitel', 'capitolo'] as const;

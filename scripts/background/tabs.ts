@@ -3,7 +3,7 @@ import { updateCurrentBookmarkAndIcon } from "./bookmarks";
 import { setDynamicIcon } from "../shared/utils/StringOutput";
 import { whenReady } from "./ready";
 import { ICON_TITLES } from "../shared/constants/icon";
-import type { PageTracking } from "../shared/types/popup";
+import type { PageTracking } from "../shared/types";
 
 export function initTabs() {
     ext.tabs.onActivated.addListener(whenReady(() => updateCurrentBookmarkAndIcon()))
