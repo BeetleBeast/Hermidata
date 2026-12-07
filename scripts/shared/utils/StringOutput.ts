@@ -3,6 +3,7 @@ import type { PickedElementData } from '../types/rss';
 import type { AnyNovelType, Hermidata, RegexConfig, TrimmedTitle } from '../types';
 import { HermidataModel } from './HermidataSelector';
 import { browserApi, ext } from './BrowserCompat';
+import { containerOf, DEFAULT_COOKIE_STORE } from "./Container";
 import { ICON_FLAG_COLOUR, ICON_FLAG_SHADE, ICON_IDLE_FLAG_COLOUR, ICON_LETTER_COLOUR, ICON_PATHS, ICON_STORE_VIEWBOX, ICON_TIE_SHADE, ICON_TOOLBAR_VIEWBOX } from '../constants/icon';
 
 const CHAPTER_KEYWORDS = ['episode', 'chapter', 'chap', 'ch'] as const;
@@ -424,17 +425,21 @@ function openInSpecificYPosition(tab: browser.tabs.Tab | undefined, scrollPositi
     chrome.tabs.onUpdated.addListener(onUpdated);
     chrome.tabs.onRemoved.addListener(onRemoved);
 }
-/** Get the current tab's `cookieStoreId` and pass it straight to `tabs.create`:*/
+/**
+ * Opens a new Firefox tab that keeps the current tab's container, so a saved page opens with the right logins.
+ * An extension page is the exception: it never opens in a container ( see Container.ts ).
+ * Outside a container nothing is passed, so the browser ( e.g. a Zen workspace ) picks one itself.
+ */
 async function openInSameContainer(url: string, scrollPositionY: number): Promise<void> {
     // Containers (cookieStoreId) only exist in Firefox's own tab types
     const firefoxTabs = browserApi?.tabs as unknown as typeof browser.tabs | undefined;
     if (!firefoxTabs) return; // shouldn't happen since caller already checked isFirefox
 
     const [currentTab] = await firefoxTabs.query({ active: true, currentWindow: true });
-    
-    const cookieStoreId = currentTab.cookieStoreId; // inherits the container
+    const container = containerOf(currentTab);
+    const cookieStoreId = container && url.startsWith(ext.runtime.getURL('')) ? DEFAULT_COOKIE_STORE : container;
 
-    const tab = await firefoxTabs.create({ url, cookieStoreId });
+    const tab = await firefoxTabs.create(cookieStoreId ? { url, cookieStoreId } : { url });
     openInSpecificYPosition(tab, scrollPositionY);
 }
 
