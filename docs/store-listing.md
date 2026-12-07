@@ -60,7 +60,7 @@ PRIVACY
 • Data only leaves your browser for the features you turn on, and only to the service that feature uses.
 • Open source: https://github.com/BeetleBeast/Hermidata
 
-Works on Chrome, Edge, Brave and other Chromium browsers, and on Firefox 121 or newer.
+Works on Chrome, Edge, Brave and other Chromium browsers, and on Firefox 142 or newer.
 
 Privacy policy: https://beetlebeast.github.io/Hermidata/privacy-policy.html
 ```
