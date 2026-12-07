@@ -221,43 +221,52 @@ input[type=number]::-webkit-inner-spin-button {
 .main[aria-busy="true"] {
     cursor: progress;
 }
-/* the field is masked down to a bar as wide as the text it hints at */
-input.autoInput[data-loading="true"],
-select.autoInput[data-loading="true"] {
-    color: transparent;
-    background-image: var(--loading-shimmer);
-    background-size: 200% 100%;
-    animation: loading-shimmer 1.6s linear infinite, loading-fade-in 200ms ease 200ms both;
-    mask: var(--loading-bar-shape) var(--loading-bar-position, center) / var(--loading-bar-width, 60%) var(--loading-bar-height) no-repeat;
+/* each field gives way to a skeleton bar where its text will appear ( the bar and its glow are in loading.css ) */
+.autoInput[data-loading="true"] {
+    visibility: hidden;
 }
-input.autoInput[data-loading="true"]::placeholder {
-    color: transparent;
+.skeleton {
+    display: none;
+    /* centred in the cell, or in the grid area for the title */
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 45%;
 }
-/* without options yet they are only as wide as their arrow: fill the cell, so the bar has room */
-select.autoInput[data-loading="true"] {
-    width: 100%;
-    --loading-bar-width: 45%;
+.main[aria-busy="true"] .skeleton {
+    display: block;
 }
-#title { --loading-bar-width: 45%; }
-#chapter { --loading-bar-width: 40px; }
-#tags {
-    --loading-bar-width: 60px;
-    --loading-bar-position: left center;
+.main td,
+.topMain {
+    position: relative;
 }
-#notes {
-    --loading-bar-width: 25%;
-    --loading-bar-position: 1% center;
+.topMain .skeleton {
+    grid-column: 2;
+    grid-row: 1;
 }
-@media (prefers-reduced-motion: reduce) {
-    input.autoInput[data-loading="true"],
-    select.autoInput[data-loading="true"] {
-        animation: loading-fade-in 200ms ease 200ms both;
-        background-image: linear-gradient(var(--loading-bar-color), var(--loading-bar-color));
-    }
+.chapter-container .skeleton {
+    width: 40px;
 }
-/* everything that is filled in by the load appears together ( aria-busy is only "false" once loading is over ) */
-.main[aria-busy="false"] :is(.autoInput, #chapterArrow, #tag-pill-container) {
-    animation: loading-fade-in 250ms ease-out;
+/* left aligned fields: mostly empty, so as wide as their placeholder text */
+.autocomplete-wrapper .skeleton,
+#notes + .skeleton {
+    right: auto;
+    width: 60px;
+}
+#notes + .skeleton {
+    left: 1%;
+}
+/* loading is over: the form crossfades from its bars to its values ( see revealClassic ).
+   only the form is captured, and only for this transition, the rest of the popup stays live */
+html:root.classic-revealing {
+    view-transition-name: none;
+}
+.classic-revealing .main {
+    view-transition-name: classic-main;
+}
+::view-transition-old(classic-main),
+::view-transition-new(classic-main) {
+    animation-duration: 300ms;
 }
 #Type {
     cursor: pointer;
@@ -586,9 +595,6 @@ select.autoInput[data-loading="true"] {
 .autocomplete-wrapper input {
     position: relative;
     z-index: 2;
-}
-/* see-through for the ghost text behind it, except while it shows its loading bar */
-.autocomplete-wrapper input:not([data-loading="true"]) {
     background: transparent !important;
 }
 
