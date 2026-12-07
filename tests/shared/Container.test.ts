@@ -7,8 +7,7 @@ vi.mock('../../scripts/shared/utils/BrowserCompat', () => {
 });
 vi.mock('../../scripts/shared/utils/ErrorMessage', () => ({ logConsoleError: vi.fn() }));
 
-import { leaveContainer } from '../../scripts/shared/utils/Container';
-import { openLink } from '../../scripts/shared/utils/StringOutput';
+import { Containers, openLink } from '../../scripts/shared/utils/StringOutput';
 
 const PAGE = 'moz-extension://id/dist/pages/Overview.html#/id/7';
 const prepend = vi.fn();
@@ -27,12 +26,12 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-describe('leaveContainer', () => {
+describe('Containers.leavePage', () => {
     it('opens a page that is in a container again outside it, in the same place, and closes the old tab', async () => {
         showPage(PAGE);
         tabs.getCurrent.mockResolvedValue(inTab('firefox-container-2'));
 
-        await expect(leaveContainer()).resolves.toBe(true);
+        await expect(Containers.leavePage()).resolves.toBe(true);
 
         expect(tabs.create).toHaveBeenCalledWith({
             url: 'moz-extension://id/dist/pages/Overview.html?leftContainer=1#/id/7',
@@ -45,7 +44,7 @@ describe('leaveContainer', () => {
         showPage(PAGE);
         tabs.getCurrent.mockResolvedValue({ id: 3, index: 1, cookieStoreId: store });
 
-        await expect(leaveContainer()).resolves.toBe(false);
+        await expect(Containers.leavePage()).resolves.toBe(false);
 
         expect(tabs.create).not.toHaveBeenCalled();
         expect(prepend).not.toHaveBeenCalled();
@@ -55,7 +54,7 @@ describe('leaveContainer', () => {
         showPage(PAGE);
         tabs.getCurrent.mockResolvedValue(undefined);
 
-        await expect(leaveContainer()).resolves.toBe(false);
+        await expect(Containers.leavePage()).resolves.toBe(false);
         expect(tabs.create).not.toHaveBeenCalled();
     });
 
@@ -63,7 +62,7 @@ describe('leaveContainer', () => {
         showPage('moz-extension://id/dist/pages/Library.html?leftContainer=1');
         tabs.getCurrent.mockResolvedValue(inTab('firefox-container-2'));
 
-        await expect(leaveContainer()).resolves.toBe(false);
+        await expect(Containers.leavePage()).resolves.toBe(false);
 
         expect(tabs.create).not.toHaveBeenCalled();
         expect(prepend).toHaveBeenCalledOnce();
@@ -74,7 +73,7 @@ describe('leaveContainer', () => {
         tabs.getCurrent.mockResolvedValue(inTab('firefox-container-2'));
         tabs.create.mockRejectedValue(new Error('No permission'));
 
-        await expect(leaveContainer()).resolves.toBe(false);
+        await expect(Containers.leavePage()).resolves.toBe(false);
 
         expect(tabs.remove).not.toHaveBeenCalled();
         expect(prepend).toHaveBeenCalledOnce();

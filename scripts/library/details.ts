@@ -8,14 +8,14 @@ import { MarkerList } from "./build/markers";
 import { RelatedWorks } from "./build/relations";
 import { HermidataModel } from "../shared/utils/HermidataSelector";
 import { initTheme } from "../shared/utils/Theme";
-import { leaveContainer } from "../shared/utils/Container";
+import { Containers } from "../shared/utils/StringOutput";
 
 void initTheme();
 
 let currentController: Controller | null = null;
 
 document.addEventListener('DOMContentLoaded', async () => {
-    if (!await leaveContainer()) await handleNavigation();
+    if (!await Containers.leavePage()) await handleNavigation();
 });
 
 window.addEventListener('hashchange', handleNavigation);

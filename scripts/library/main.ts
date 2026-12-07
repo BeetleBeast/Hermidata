@@ -1,12 +1,12 @@
 import { dbAccess } from "../shared/db/Storage";
 import { Controller } from "./controller";
 import { initTheme } from "../shared/utils/Theme";
-import { leaveContainer } from "../shared/utils/Container";
+import { Containers } from "../shared/utils/StringOutput";
 
 void initTheme();
 
 document.addEventListener('DOMContentLoaded', async () => {
-    if (await leaveContainer()) return;
+    if (await Containers.leavePage()) return;
 
 
     const getDb = new dbAccess();
