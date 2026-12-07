@@ -39,8 +39,7 @@ vi.mock('../../scripts/shared/db/Storage', () => ({
     getGoogleSheetURL: vi.fn(async () => 'https://docs.google.com/spreadsheets/d/abc123/edit'),
 }));
 vi.mock('../../scripts/background/auth', () => ({ getToken: vi.fn(async () => 'token'), clearToken: vi.fn() }));
-vi.mock('../../scripts/background/fuzzy', () => ({ hasRelatedBookmarkCached: vi.fn() }));
-vi.mock('../../scripts/background/state', () => ({ currentBookmark: null, setState: vi.fn() }));
+vi.mock('../../scripts/background/fuzzy', () => ({ getPageTracking: vi.fn() }));
 vi.mock('../../scripts/background/tabs', () => ({ updateIcon: vi.fn() }));
 
 import { writeToBookmarks } from '../../scripts/background/bookmarks';

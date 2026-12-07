@@ -167,10 +167,6 @@ export type {
     PickResultResponse,
 
 
-    FuzzyHermidataMatches,
-    FuzzyBookmarkMatches,
-    FuzzyMatchResult,
-
     HermidataMigrationConfiguration,
     ScalarConflict,
     MergeLetter,
