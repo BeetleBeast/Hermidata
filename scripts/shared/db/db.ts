@@ -9,6 +9,7 @@ import { HermidataMigration } from '../migration/Hermidata';
 import { defaultSettings, HERMIDATA_VERSION } from '../constants';
 import type { AnyHermidataVersion, HermidataV1, HermidataV10, HermidataV2, HermidataV3, HermidataV4, HermidataV6, HermidataV7, HermidataV8, HermidataV9 } from '../types/oldVersions';
 import type { OnlyPlainHermidata } from '../types/popup';
+import { announceChange } from './changes';
 
 
 // ============================================================
@@ -150,17 +151,20 @@ export async function getAllHermidata(): Promise<Record<string, Hermidata>> {
 export async function putHermidata(entry: Hermidata, sync: boolean = true): Promise<void> {
     const db = await getDb();
     await db.put('hermidata', entry);
+    announceChange('hermidata');
     if (sync) pushToSync(entry);
 }
 
 /** Add or replace multiple entries in a single transaction — use this for bulk imports. Rejects when the transaction fails */
 export async function putAllHermidata(entries: Hermidata[]): Promise<void> {
+    if (entries.length === 0) return;
     const db = await getDb();
     const tx = db.transaction('hermidata', 'readwrite');
     await Promise.all([
         ...entries.map(e => tx.store.put(e)),
         tx.done,
     ]);
+    announceChange('hermidata');
 }
 
 /** Delete a single entry */
@@ -168,6 +172,7 @@ export async function deleteHermidata(key: string, sync: boolean = true): Promis
     try {
         const db = await getDb();
         await db.delete('hermidata', key);
+        announceChange('hermidata');
         if (sync) removeFromSync(key);
     } catch (err) {
         logConsoleError('[DB] deleteHermidata:', err);
@@ -272,6 +277,7 @@ export async function putRawFeed(feed: RawFeed): Promise<void> {
     try {
         const db = await getDb();
         await db.put('feeds', feed);
+        announceChange('feeds');
     } catch (err) {
         logConsoleError('[DB] putRawFeed:', err);
     }
@@ -279,12 +285,14 @@ export async function putRawFeed(feed: RawFeed): Promise<void> {
 
 /** Add or replace multiple feeds in a single transaction. Rejects when the transaction fails */
 export async function putAllRawFeeds(feeds: RawFeed[]): Promise<void> {
+    if (feeds.length === 0) return;
     const db = await getDb();
     const tx = db.transaction('feeds', 'readwrite');
     await Promise.all([
         ...feeds.map(f => tx.store.put(f)),
         tx.done,
     ]);
+    announceChange('feeds');
 }
 
 /** Delete a feed by URL */
@@ -292,6 +300,7 @@ export async function deleteRawFeed(url: string): Promise<void> {
     try {
         const db = await getDb();
         await db.delete('feeds', url);
+        announceChange('feeds');
     } catch (err) {
         logConsoleError('[DB] deleteRawFeed:', err);
     }
@@ -299,12 +308,14 @@ export async function deleteRawFeed(url: string): Promise<void> {
 
 /** Deletes these feeds in one transaction. Rejects when it fails */
 export async function removeRawFeeds(urls: string[]): Promise<void> {
+    if (urls.length === 0) return;
     const db = await getDb();
     const tx = db.transaction('feeds', 'readwrite');
     await Promise.all([
         ...urls.map(url => tx.store.delete(url)),
         tx.done,
     ]);
+    announceChange('feeds');
 }
 // ============================================================
 // Images
@@ -315,6 +326,7 @@ export async function dbSaveImage(id: string, blob: Blob): Promise<void> {
         const db = await getDb();
         
         await db.put('images', blob, id);
+        announceChange('images');
     } catch (err) {
         logConsoleError('[DB] saveImage:', err);
         throw err;
@@ -330,6 +342,7 @@ export async function dbSaveAllImages(blobs: Record<string, Blob>): Promise<void
             ...ids.map(id => tx.store.put(blobs[id], id)),
             tx.done,
         ]);
+        announceChange('images');
     } catch (err) {
         logConsoleError('[DB] saveAllImages:', err);
     }
@@ -377,12 +390,14 @@ export async function dbUpdateImageKey(oldId: string, newId: string): Promise<vo
         tx.store.delete(oldId),
         tx.done,
     ]);
+    announceChange('images');
 }
 
 export async function dbDeleteImage(id: string): Promise<void> {
     try {
         const db = await getDb();
         await db.delete('images', id);
+        announceChange('images');
     } catch (err) {
         logConsoleError('[DB] deleteImage:', err);
         throw err;
@@ -408,6 +423,7 @@ export async function putSettings(settings: Settings): Promise<void> {
     try {
         const db = await getDb();
         await db.put('settings', settings, SETTINGS_KEY);
+        announceChange('settings');
     } catch (err) {
         logConsoleError('[DB] putSettings:', err);
     }

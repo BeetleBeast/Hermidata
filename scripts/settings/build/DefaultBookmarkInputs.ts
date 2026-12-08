@@ -39,6 +39,15 @@ export class DefaultBookmarkInputs extends Build {
 
         const settings = await this.ensureSettingsUpToDate();
 
+        await this.show(settings);
+        this.bindTagAutocomplete();
+        this.bindEvents();
+    }
+
+    public override async showStored() {
+        await this.show(await this.db.getSettings());
+    }
+    private async show(settings: Settings) {
         // set values to inputs based on settings
         await this.LoadAndPopulate(settings);
 
@@ -46,8 +55,6 @@ export class DefaultBookmarkInputs extends Build {
         await this.loadTableInput(settings);
 
         this.tagAutocomplete = new TagAutocomplete(await this.db.getAllHermidata());
-        this.bindTagAutocomplete();
-        this.bindEvents();
     }
 
     private bindEvents() {
@@ -140,8 +147,17 @@ export class DefaultBookmarkInputs extends Build {
 
     private async loadTableInput(settings: Settings) {
         // load table input
-        this.setValuesToElements(this.elements.input, settings.DefaultBookmarkSettings.DefaultChoice);
-        this.setValuesToElements(this.elements.menu, settings.DefaultBookmarkSettings.DefaultChoiceText_Menu);
+        this.showChoice(this.elements.input, settings.DefaultBookmarkSettings.DefaultChoice);
+        this.showChoice(this.elements.menu, settings.DefaultBookmarkSettings.DefaultChoiceText_Menu);
+    }
+    /** Like setValuesToElements, but an unsaved edit in a field stays */
+    private showChoice(group: elementsInputAndMenu, data: DefaultChoice): void {
+        if (!group || !data) return;
+        this.showValue(group.Type, data.novelType);
+        this.showValue(group.ReadStatus, data.readStatus);
+        this.showValue(group.NovelStatus, data.novelStatus);
+        this.showValue(group.tags, Array.isArray(data.tags) ? data.tags.join(", ") : data.tags);
+        this.showValue(group.notes, data.notes);
     }
 
     private async LoadAndPopulate(settings: Settings) {
@@ -182,12 +198,6 @@ export class DefaultBookmarkInputs extends Build {
 
     private populateSelect(selectEl: HTMLSelectElement | null, options: string[]) {
         if (!selectEl) throw new Error("Element not found");
-        selectEl.innerHTML = "";
-        options.forEach(value => {
-            const opt = document.createElement("option");
-            opt.value = value;
-            opt.textContent = value;
-            selectEl.appendChild(opt);
-        });
+        this.fillSelect(selectEl, options);
     }
 }

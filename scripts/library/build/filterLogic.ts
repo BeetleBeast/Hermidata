@@ -193,6 +193,7 @@ export class FilterLogic extends Sort {
     }
     /** Entries and filter options were rebuilt: wire the new options, then apply the saved filters, sort and search again */
     public async reload(): Promise<void> {
+        this.allSearchableItems.clear(); // they hold the replaced entries
         if (this.libraryEntriesContainer) await this.wireFilterOptions(this.libraryEntriesContainer);
         // entries are rebuilt visible, so the searchable flag has to be recomputed from the filters
         this.applyFiltersSortAndSearchToEntries(this.filters);
@@ -217,8 +218,9 @@ export class FilterLogic extends Sort {
     private async setStarRatingFilter() {
 
         const filters = this.filters;
-        // add default star rating value
-        filters.include["starRating"] = this.addSubRange(this.selectedRange.min, this.selectedRange.max);
+        // add the slider's value: the full range on a first build, the user's choice when it was rebuilt
+        const stars = this.StarRatingRange.range?.getValue() ?? this.selectedRange;
+        filters.include["starRating"] = this.addSubRange(stars.min, stars.max);
 
         const updateFilters = () => {
             filters.include["starRating"] = this.addSubRange(this.minEl?.valueAsNumber, this.maxEl?.valueAsNumber);

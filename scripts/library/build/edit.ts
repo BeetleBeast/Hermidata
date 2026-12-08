@@ -1,9 +1,10 @@
 import { debugLog } from "../../shared/utils/Log";
 import { CONTENT_RATING, DEMOGRAPHIC_TAGS } from "../../shared/constants";
-import { getAllTags } from "../../shared/db/Storage";
+import { getAllTags, getHermidataViaKey, resolveIdRedirect } from "../../shared/db/Storage";
 import type { CommitChange, CommitOptions, ContentRating, CoverSource, Hermidata, SaveState, Settings } from "../../shared/types";
 import { ErrorMessage } from "../../shared/utils/ErrorMessage";
-import type { HermidataModel } from "../../shared/utils/HermidataSelector";
+import { HermidataModel } from "../../shared/utils/HermidataSelector";
+import { isSameValue } from "../../popup/core/externalChange";
 import { generateHermidataHash, getFreeKey, openLink } from "../../shared/utils/StringOutput";
 import { LibraryBuilder } from "../build";
 import { applyPatch, type LookupPatch } from "../../shared/lookup/altTitleLookup";
@@ -15,6 +16,12 @@ import { TagPicker } from "./tags";
 const TOAST_DURATION = 6000;
 const NOTES_SAVE_DELAY = 800;
 const MAX_SCORE = 10;
+const GONE = 'This entry was deleted or merged elsewhere.';
+
+/** Text the user typed that is not saved yet, per field */
+type TypedText = [HTMLInputElement | HTMLTextAreaElement, string][];
+/** What taking the stored item found: it is gone, the page already had it, or it had changed elsewhere */
+type Adopted = 'gone' | 'same' | { typed: TypedText };
 
 /**
  * Every field of the detail page is always editable in place: a change is saved as soon as the field is left
@@ -80,6 +87,7 @@ export class EditDetail extends LibraryBuilder {
     private toastTimer: number | undefined;
     private saveStateTimer: number | undefined;
     private notesTimer: number | undefined;
+    private lookup: AltTitleLookupPanel | null = null;
 
     /** Called after an undo replaced the item, so other parts of the page ( markers ) can redraw */
     public onRestore: () => void = () => {};
@@ -120,8 +128,7 @@ export class EditDetail extends LibraryBuilder {
     }
 
     public build(): void {
-        this.fillSelect(this.novelType, this.settings.ContentTypesAndStatuses.TYPE_OPTIONS);
-        this.fillSelect(this.novelStatus, this.settings.ContentTypesAndStatuses.NOVEL_STATUS_OPTIONS);
+        this.fillSettingSelects();
         this.fillSelect(this.contentRating, CONTENT_RATING);
         this.buildScore();
 
@@ -131,7 +138,13 @@ export class EditDetail extends LibraryBuilder {
         this.bindDelete();
         this.bindToast();
 
-        new AltTitleLookupPanel(this.hermidata, this.settings, patch => this.applyLookup(patch), () => this.renderAltTitles()).init();
+        this.lookup = new AltTitleLookupPanel(this.hermidata, this.settings, patch => this.applyLookup(patch), () => this.renderAltTitles());
+        this.lookup.init();
+    }
+
+    private fillSettingSelects(): void {
+        this.fillSelect(this.novelType, this.settings.ContentTypesAndStatuses.TYPE_OPTIONS);
+        this.fillSelect(this.novelStatus, this.settings.ContentTypesAndStatuses.NOVEL_STATUS_OPTIONS);
     }
 
     public reload(): void {
@@ -141,12 +154,17 @@ export class EditDetail extends LibraryBuilder {
     /** Apply a change, save it and offer an undo. Exposed so the markers card saves the same way */
     public commit: CommitChange = (message, change, options) => {
         const settings: CommitOptions = { undoable: true, ...options };
-        const run = async (): Promise<boolean> => {
-            const before = structuredClone(this.hermidata.toJSON());
+        return this.enqueue(async (): Promise<boolean> => {
+            let before = structuredClone(this.hermidata.toJSON());
             try {
                 this.setSaveState('saving');
+                // the change goes on the stored item: writing the page's older copy would undo changes made elsewhere
+                const adopted = await this.adoptStored();
+                if (adopted === 'gone') throw new Error(GONE);
+                before = structuredClone(this.hermidata.toJSON());
                 await change();
                 await this.persist();
+                if (adopted !== 'same') this.redraw(adopted.typed);
                 this.setSaveState('saved');
                 if (settings.undoable) this.showToast(message, before);
                 return true;
@@ -156,11 +174,87 @@ export class EditDetail extends LibraryBuilder {
                 new ErrorMessage(`Could not save: ${message.toLowerCase()}. The previous value is back.`, undefined, { details: [error] }).sendMessage();
                 return false;
             }
-        };
-        const saved = this.queue.then(run);
-        this.queue = saved.then(() => undefined);
-        return saved;
+        });
     };
+
+    /** Runs after the saves already waiting, and before the ones that follow */
+    private enqueue<T>(task: () => Promise<T>): Promise<T> {
+        const done = this.queue.then(task);
+        this.queue = done.then(() => undefined, () => undefined);
+        return done;
+    }
+
+    // -- changes made elsewhere --
+
+    /**
+     * Brings the item, the library list and the settings up to what is stored. The objects are updated in place:
+     * every card holds the same ones. False when the item is gone.
+     */
+    public showStored(): Promise<boolean> {
+        return this.enqueue(async () => {
+            const adopted = await this.adoptStored();
+            if (adopted === 'gone') return false;
+
+            const [all, settings] = await Promise.all([this.db.getAllHermidata(), this.db.getSettings()]);
+            for (const id of Object.keys(this.AllHermidata)) {
+                if (!(id in all) && id !== this.storedId) delete this.AllHermidata[id];
+            }
+            for (const [id, entry] of Object.entries(all)) {
+                if (id !== this.storedId) this.AllHermidata[id] = entry;
+            }
+
+            const hasNewSettings = !isSameValue(this.settings, settings);
+            if (hasNewSettings) {
+                Object.assign(this.settings, settings);
+                this.fillSettingSelects();
+            }
+            // nothing new ( this page's own save ): leave the fields and the focus alone
+            if (adopted !== 'same' || hasNewSettings) this.redraw(adopted === 'same' ? this.typedText() : adopted.typed);
+            return true;
+        });
+    }
+
+    /** Takes the stored item into the page's model, following it when it got a new id */
+    private async adoptStored(): Promise<Adopted> {
+        let stored = await getHermidataViaKey(this.storedId);
+        if (!stored) {
+            const movedTo = await resolveIdRedirect(this.storedId);
+            stored = movedTo ? await getHermidataViaKey(movedTo) : null;
+        }
+        if (!stored) return 'gone';
+        if (isSameValue(stored, this.hermidata.toJSON())) return 'same';
+
+        const typed = this.typedText();
+        if (stored.id !== this.storedId) {
+            delete this.AllHermidata[this.storedId];
+            this.storedId = stored.id;
+            history.replaceState(null, '', `#/id/${stored.id}`);
+        }
+        Object.assign(this.hermidata, new HermidataModel(stored));
+        this.AllHermidata[stored.id] = this.hermidata.toJSON();
+        this.hideToast(); // undoing an older change would also undo the one made elsewhere
+        return { typed };
+    }
+
+    /** Fields that no longer show what the model holds: the user typed there and did not leave the field yet */
+    private typedText(): TypedText {
+        const meta = this.hermidata.meta;
+        const shown = [
+            [this.title, this.hermidata.title],
+            [this.author, meta.author ?? ''],
+            [this.releaseDate, this.toDateInput(meta.originalRelease ?? meta.added)],
+            [this.notes, meta.notes ?? ''],
+        ] as const;
+        return shown.flatMap(([field, value]): TypedText => field && field.value !== value ? [[field, field.value]] : []);
+    }
+
+    private redraw(typed: TypedText): void {
+        this.render();
+        // render leaves a focused notes field alone, which after a change elsewhere would later save the old text
+        if (this.notes) this.notes.value = this.hermidata.meta.notes ?? '';
+        for (const [field, value] of typed) field.value = value;
+        this.lookup?.showStored();
+    }
 
     /**
      * What an online lookup found. The patch is applied to the item as it is when this change gets its turn
@@ -433,9 +527,16 @@ export class EditDetail extends LibraryBuilder {
 
     /** Store the new cover. A linked cover keeps its link, with the ( cropped ) image cached on this device */
     private async changeCover(source: CoverSource, image: Blob): Promise<void> {
-        if (source.url) await this.hermidata.SetImage(source.url, image);
-        else await this.hermidata.SetImage(image);
-        await this.commit('Cover updated', () => {}, { undoable: false });
+        // not through commit: a failure belongs in the dialog
+        await this.enqueue(async () => {
+            const adopted = await this.adoptStored();
+            if (adopted === 'gone') throw new Error(GONE);
+            if (source.url) await this.hermidata.SetImage(source.url, image);
+            else await this.hermidata.SetImage(image);
+            await this.persist();
+            if (adopted !== 'same') this.redraw(adopted.typed);
+        });
+        this.setSaveState('saved');
         if (this.cover) {
             if (this.cover.src.startsWith('blob:')) URL.revokeObjectURL(this.cover.src);
             this.cover.src = await this.hermidata.getDisplayImageUrl();
@@ -549,8 +650,13 @@ export class EditDetail extends LibraryBuilder {
     private undo = async (): Promise<void> => {
         const snapshot = this.undoSnapshot;
         if (!snapshot) return;
-        this.hideToast();
-        await this.commit('Change undone', () => this.restore(snapshot), { undoable: false });
+        if (this.toast) this.toast.hidden = true;
+        await this.commit('Change undone', () => {
+            // dropped when the item changed elsewhere: restoring it would undo that change too
+            if (this.undoSnapshot !== snapshot) return;
+            this.hideToast();
+            this.restore(snapshot);
+        }, { undoable: false });
     };
 
     // -- feedback --

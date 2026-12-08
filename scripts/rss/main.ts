@@ -41,7 +41,14 @@ export class RSS {
 
     private readonly BuildRSS: BuildRSSController;
 
+    /** The items every builder of this view reads */
+    private readonly allHermidata: Record<string, Hermidata>;
+
+    /** The view is being opened: its parts are not all there yet */
+    public isOpening = false;
+
     constructor(hermidata: HermidataModel, allHermidata: Record<string, Hermidata>) {
+        this.allHermidata = allHermidata;
         this.BuildRSS = new BuildRSSController(hermidata, allHermidata);
     }
 
@@ -60,6 +67,7 @@ export class RSS {
     }
 
     public async openRSS(e?: PointerEvent) {
+        this.isOpening = true;
         try {
 
             const reportBackgroundError = (error: unknown) => {
@@ -116,8 +124,61 @@ export class RSS {
                 details: [error]
             }).sendMessage();
             this.hideLoadingAnimation();
+        } finally {
+            this.isOpening = false;
         }
     }
+
+    /**
+     * Shows what was saved elsewhere. An open view is redrawn in place ( no loading bar, no auto subscribe,
+     * same scroll position ); a closed one is built anew the next time it opens.
+     */
+    public async refresh(): Promise<void> {
+        await this.reloadItems();
+        this.BuildRSS.forgetSettings();
+        await ext.runtime.sendMessage({ type: 'INVALIDATE_RSS' }).catch(() => {});
+        rssPreloadPromise = null;
+        rssDOMCache = null;
+
+        const view = getElement<HTMLElement>(".HDRss");
+        if (view?.style.display !== 'block') return;
+
+        const notification = getElement<HTMLDivElement>("#RSS-Notification");
+        const allSec = getElement<HTMLDivElement>("#All-RSS-entries");
+        const sortSection = getElement<HTMLDivElement>("#sort-RSS-entries");
+        if (!notification || !allSec || !sortSection) throw new Error('Element not found');
+
+        const dom = await this.preloadRSS();
+        const scroll = view.scrollTop;
+
+        notification.querySelectorAll('.hermidata-item').forEach(row => row.remove()); // the header stays
+        allSec.replaceChildren();
+        this.insertRSSPage(dom, { notificationSec: notification, allSec });
+        refreshNotificationSection();
+        await this.BuildRSS.makeSortSection(sortSection);
+        await this.BuildRSS.attachEventListeners();
+        this.reapplySearch();
+        view.scrollTop = scroll;
+        await this.BuildRSS.makeSubscribeBtn();
+    }
+
+    /** Updates the shared record in place, so everything holding on to it sees the new items */
+    private async reloadItems(): Promise<void> {
+        PastHermidata.invalidateCache();
+        const fresh = await PastHermidata.getAllHermidata();
+        for (const id of Object.keys(this.allHermidata)) {
+            if (!(id in fresh)) delete this.allHermidata[id];
+        }
+        Object.assign(this.allHermidata, fresh);
+    }
+
+    private reapplySearch(): void {
+        const search = getElement<HTMLInputElement>('.search-input');
+        if (!search?.value) return;
+        search.dispatchEvent(new Event('input', { bubbles: true }));
+        getElement('.autocompleteContainer')?.replaceChildren(); // the suggestions were not asked for
+    }
+
     public changePageToClassic() {
         setElement("#HDRssBtn", el => { el.classList = "Btn"; el.setAttribute("aria-pressed", "false"); });
         setElement(".HDRss", el => el.style.opacity = String(0));

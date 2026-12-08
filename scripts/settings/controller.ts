@@ -10,6 +10,8 @@ import { TagManagement } from "./build/TagManagement";
 import { FolderMapping } from "./build/FolderMapping";
 import { getElement } from "../shared/utils/Selection";
 import { withViewTransition } from "../shared/utils/PageTransition";
+import { hasOpenOverlay, onDataChanged } from "../shared/db/changes";
+import type { Build } from "./build";
 
 export class BuildController {
     private currentSection: string = 'extension-behavior';
@@ -68,6 +70,28 @@ export class BuildController {
         this.bindEvents();
         this.initializeSelectIndicators();
         await this.navigateTo(this.openExtension_Behavior!, this.currentSection);
+        // changes made elsewhere ( another tab, the popup, sync ) show without a reload
+        onDataChanged(() => this.showStored(), { stores: ['settings', 'hermidata'], isBusy: () => this.isBusy() });
+    }
+
+    /** Only the opened sections: the others read the stored values when they are first opened */
+    private async showStored() {
+        const sections: Record<string, Build[]> = {
+            'account-connection': [this.accountConnection],
+            'extension-behavior': [this.extensionBehavior],
+            'default-bookmarks': [this.defaultBookmarkInputs],
+            'content-types': [this.contentTypesAndStatuses],
+            'tag-management': [this.tagManagement],
+            'folder-mapping': [this.folderMapping],
+        };
+        await Promise.all([...this.initializedSections].flatMap(id => sections[id] ?? []).map(section => section.showStored()));
+    }
+    /** Redrawing now would pull a field, list or dialog out from under the user */
+    private isBusy(): boolean {
+        if (hasOpenOverlay()) return true;
+        const focused = document.activeElement;
+        return document.hasFocus() && focused instanceof HTMLElement
+            && focused.matches('select, textarea, [contenteditable="true"], input:not([type="checkbox"], [type="radio"])');
     }
     
     private bindEvents() {

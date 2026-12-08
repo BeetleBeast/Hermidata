@@ -19,13 +19,16 @@ export class Account_Connection extends Build {
 
 
     public async init() {
-        const settings = await this.db.getSettings();
-        if (this.spreadsheetInput) this.spreadsheetInput.value = settings.AccountAndConnections.spreadsheetUrl;
-        if (this.tabInput) this.tabInput.value = resolveSheetName(settings.AccountAndConnections.sheetName);
-        this.showSheetCard(settings.ExtensionBehaviour.SaveTarget.GoogleSpreadsheet);
+        await this.showStored();
 
         this.loadAccountAuthStatus();
         this.bindEvents();
+    }
+    public override async showStored() {
+        const settings = await this.db.getSettings();
+        this.showValue(this.spreadsheetInput, settings.AccountAndConnections.spreadsheetUrl);
+        this.showValue(this.tabInput, resolveSheetName(settings.AccountAndConnections.sheetName));
+        this.showSheetCard(settings.ExtensionBehaviour.SaveTarget.GoogleSpreadsheet);
     }
     /** The sheet URL and the Google account only matter while the spreadsheet is a save target. */
     private showSheetCard(enabled: boolean) {

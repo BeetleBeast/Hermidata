@@ -1,5 +1,6 @@
 import type { dbAccess } from "../shared/db/Storage";
 import type { GrabbedRow, Hermidata, QueueFilters, QueuePosition, RankedRow, ReadingQueuePriorityBand, RowActions, RowOptions } from "../shared/types";
+import { hasOpenOverlay, onDataChanged } from "../shared/db/changes";
 import { ext } from "../shared/utils/BrowserCompat";
 import { ErrorMessage } from "../shared/utils/ErrorMessage";
 import { HermidataModel } from "../shared/utils/HermidataSelector";
@@ -99,12 +100,31 @@ export class ReadingListController {
         this.buildPrioritySelect(this.addPriority, QUEUE_PRIORITY_DEFAULT);
         this.bindEvents();
         await this.load();
+        // changes from elsewhere ( popup, background, sync, another tab, settings ) show without a reload
+        onDataChanged(changed => this.refresh(changed.has('images')), { stores: ['hermidata', 'images', 'settings'], isBusy: () => this.isBusy });
     }
 
     // -- data --
 
-    private async load(): Promise<void> {
-        resetCovers();
+    /** The user is in the middle of something a redraw would break off */
+    private get isBusy(): boolean {
+        return hasOpenOverlay()
+            || this.grabbed !== null || this.draggingId !== null
+            || document.querySelector('.rl-menu[open]') !== null
+            // a dropdown may be open; once the page loses focus it is not
+            || (document.hasFocus() && document.activeElement?.tagName === 'SELECT');
+    }
+
+    /** `load` for a change made elsewhere: the keyboard stays on the row it was on */
+    private async refresh(newCovers: boolean): Promise<void> {
+        const { handleFor, priorityFor } = (document.activeElement as HTMLElement | null)?.dataset ?? {};
+        await this.load(newCovers);
+        if (handleFor) this.focusHandle(handleFor);
+        if (priorityFor) this.focusPriority(priorityFor);
+    }
+
+    private async load(newCovers = true): Promise<void> {
+        if (newCovers) resetCovers();
         this.setAuto(resolveAutoReadingList((await this.db.getSettings()).ExtensionBehaviour?.AutoReadingList));
         this.all = Object.values(await this.db.getAllHermidata());
         // repair imports (all index 0) and finished titles before showing anything; the manual queue is left alone while auto is on

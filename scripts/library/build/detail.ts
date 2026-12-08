@@ -15,6 +15,9 @@ export class Detail extends LibraryBuilder {
 
     private readonly hermidata: HermidataModel;
 
+    /** The image setting the cover was last loaded from */
+    private drawnImage = '';
+
     constructor(AllHermidata: Record<string, Hermidata>, settings: Settings, hermidata: HermidataModel) {
         super(AllHermidata, settings);
         this.hermidata = hermidata;
@@ -25,6 +28,12 @@ export class Detail extends LibraryBuilder {
         this.populateReadLatestChapterButton();
         this.populateLatestRelease();
         this.addEventListener();
+    }
+
+    /** The latest release, and the cover when the item points at another one or the stored images changed */
+    public async showStored(newCovers: boolean): Promise<void> {
+        this.populateLatestRelease();
+        if (newCovers || JSON.stringify(this.hermidata.meta.image) !== this.drawnImage) await this.showCover();
     }
 
     public reload(): void {
@@ -55,7 +64,16 @@ export class Detail extends LibraryBuilder {
             const fallback = new URL(this.hermidata.GetImageDefaultPath(), location.href).href;
             if (img.src !== fallback) img.src = fallback;
         });
-        img.src = await this.hermidata.getDisplayImageUrl();
+        await this.showCover();
+    }
+
+    private async showCover(): Promise<void> {
+        const img = document.querySelector<HTMLImageElement>('#hermidata-img');
+        if (!img) return;
+        this.drawnImage = JSON.stringify(this.hermidata.meta.image);
+        const source = await this.hermidata.getDisplayImageUrl();
+        if (img.src.startsWith('blob:')) URL.revokeObjectURL(img.src);
+        img.src = source;
         img.alt = `Cover of ${this.hermidata.title}`;
     }
 

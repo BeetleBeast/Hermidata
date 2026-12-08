@@ -23,8 +23,9 @@ export abstract class LibraryBuilder {
 
 
     /** Swap in freshly loaded data, call before `reload()` so the builder works on the new records */
-    public setData(AllHermidata: Record<string, Hermidata>): void {
+    public setData(AllHermidata: Record<string, Hermidata>, settings: Settings = this.settings): void {
         this.AllHermidata = AllHermidata;
+        this.settings = settings;
     }
 
     protected async init(): Promise<void> {

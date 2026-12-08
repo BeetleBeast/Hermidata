@@ -14,10 +14,39 @@ export abstract class Build {
 
     public abstract resetValues(): Promise<void>;
 
+    /**
+     * Shows what is stored again, after a change made elsewhere. The page hears its own saves too, so this never
+     * writes, binds nothing and leaves unsaved typing alone. Sections without stored values keep this empty one.
+     */
+    public async showStored(): Promise<void> {}
+
 
 
     protected readonly db = new dbAccess();
     private readonly temporaryStatusTimeouts = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
+    /** What each field was last given from storage: a field holding something else was edited by the user */
+    private readonly shownValues = new WeakMap<HTMLElement, string>();
+
+    /** Puts a stored value in a field, unless the user has an unsaved edit there */
+    protected showValue(field: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null, value: string | undefined): void {
+        if (!field || value === undefined) return;
+        const edited = this.shownValues.has(field) && field.value !== this.shownValues.get(field);
+        if (!edited) field.value = value;
+        this.shownValues.set(field, edited ? value : field.value);
+    }
+
+    /** Replaces the options of a select, keeping the picked one when it is still offered */
+    protected fillSelect(select: HTMLSelectElement, options: readonly string[]): void {
+        const picked = select.value;
+        select.innerHTML = "";
+        for (const value of options) {
+            const option = document.createElement("option");
+            option.value = value;
+            option.textContent = value;
+            select.appendChild(option);
+        }
+        if (options.includes(picked)) select.value = picked;
+    }
 
     protected temporaryStatus(status: string, elementTag: string | HTMLElement | null, timeout: number = 2000, color: string = 'var(--success)'): void {
         if (!elementTag) {

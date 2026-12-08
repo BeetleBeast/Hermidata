@@ -1,5 +1,5 @@
 import { defaultSettings } from "../../shared/constants";
-import { type AnyNovelStatus, type AnyNovelType, type AnyReadStatus, type Settings } from "../../shared/types";
+import { type AnyNovelStatus, type AnyNovelType, type AnyReadStatus } from "../../shared/types";
 import { getElement } from "../../shared/utils/Selection";
 import { Build } from "../build";
 
@@ -17,13 +17,17 @@ export class ContentTypesAndStatuses extends Build {
     private readonly EditNovelStatuses = getElement<HTMLDivElement>("#EditNovelStatuses");
     private readonly EditReadStatuses = getElement<HTMLDivElement>("#EditReadStatuses");
 
-    private settings: Settings | null = null;
+    private shownLists = "";
 
     public async init() {
 
-        await this.populateSelects();
+        await this.showStored();
 
         this.bindEvents();
+    }
+
+    public override async showStored() {
+        await this.populateSelects();
     }
 
     private bindEvents() {
@@ -47,13 +51,18 @@ export class ContentTypesAndStatuses extends Build {
     }
 
     private async populateSelects() {
-        this.settings = await this.db.getSettings();
+        const settings = await this.db.getSettings();
 
-        const AllNovelTypes = this.settings.ContentTypesAndStatuses.TYPE_OPTIONS;
-        const AllNovelStatuses = this.settings.ContentTypesAndStatuses.NOVEL_STATUS_OPTIONS;
-        const AllReadStatuses = this.settings.ContentTypesAndStatuses.STATUS_OPTIONS;
+        const AllNovelTypes = settings.ContentTypesAndStatuses.TYPE_OPTIONS;
+        const AllNovelStatuses = settings.ContentTypesAndStatuses.NOVEL_STATUS_OPTIONS;
+        const AllReadStatuses = settings.ContentTypesAndStatuses.STATUS_OPTIONS;
 
         if (!this.EditNovelType || !this.EditNovelStatuses || !this.EditReadStatuses) return;
+
+        const lists = JSON.stringify([AllNovelTypes, AllNovelStatuses, AllReadStatuses]);
+        if (lists === this.shownLists) return;
+        this.shownLists = lists;
+        for (const container of [this.EditNovelType, this.EditNovelStatuses, this.EditReadStatuses]) container.replaceChildren();
 
         for (const novelType of AllNovelTypes) this.CreateEditAndRemoveDiv(this.EditNovelType, novelType);
         
@@ -78,9 +87,9 @@ export class ContentTypesAndStatuses extends Build {
         removeBtn.classList = "EditORemoveItem-removeBtn";
         removeBtn.textContent = "Remove";
         removeBtn.setAttribute("aria-label", `Remove ${input}`);
-        removeBtn.addEventListener("click", () => {
-            const settings = this.settings;
-            if (!settings) return;
+        removeBtn.addEventListener("click", async () => {
+            // read now: saving a copy from when the list was drawn would undo changes made since
+            const settings = await this.db.getSettings();
             // cannot remove last
             if (
                 settings.ContentTypesAndStatuses.TYPE_OPTIONS.length === 1 || 
@@ -91,8 +100,8 @@ export class ContentTypesAndStatuses extends Build {
             settings.ContentTypesAndStatuses.TYPE_OPTIONS = settings.ContentTypesAndStatuses.TYPE_OPTIONS.filter((novelType) => novelType !== input);
             settings.ContentTypesAndStatuses.NOVEL_STATUS_OPTIONS = settings.ContentTypesAndStatuses.NOVEL_STATUS_OPTIONS.filter((novelStatus) => novelStatus !== input);
             settings.ContentTypesAndStatuses.STATUS_OPTIONS = settings.ContentTypesAndStatuses.STATUS_OPTIONS.filter((readStatus) => readStatus !== input);
-            this.db.setSettings(settings);
-            this.ResetLocalFilters();
+            await this.db.setSettings(settings);
+            await this.ResetLocalFilters();
         });
 
         item.append(inputElement, removeBtn);

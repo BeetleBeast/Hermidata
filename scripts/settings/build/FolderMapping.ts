@@ -68,32 +68,16 @@ export class FolderMapping extends Build {
 
 
     private allAbsPath: string[] = [];
+    private shownMapping = "";
 
     private customRuleSuggestion: string | null = null;
 
 
     async init() {
         this.setFormulaOfFolderMapping();
-        const settings = await this.ensureSettingsUpToDate();
+        await this.ensureSettingsUpToDate();
 
-        // set current values to inputs
-        this.setRootPathValue(settings.FolderMapping.root);
-        this.setDefaultPathValue(settings.FolderMapping.defaultPath);
-
-        // populate add aliases
-        this.populateAddAliases(settings);
-
-        // load existing aliases
-        this.loadExistingAliases(settings);
-        // load existing override rules
-        this.loadExistingRules(settings);
-
-        // -- advanced settings --
-
-        // populate sub-folders
-        this.populateSubFolders(settings);
-        // populate folder mappings custom rules ( override )
-        this.populateFolderMappingsCustomRules(settings);
+        await this.showStored();
 
         this.bindEvents();
     }
@@ -153,6 +137,34 @@ export class FolderMapping extends Build {
             }
         });
     }
+    public override async showStored() {
+        const settings = await this.db.getSettings();
+
+        // set current values to inputs
+        this.showValue(this.rootPath, settings.FolderMapping.root);
+        this.showValue(this.unsortedPath, settings.FolderMapping.defaultPath);
+
+        const { TYPE_OPTIONS, STATUS_OPTIONS } = settings.ContentTypesAndStatuses;
+        const mapping = JSON.stringify([settings.FolderMapping, TYPE_OPTIONS, STATUS_OPTIONS]);
+        if (mapping === this.shownMapping) return;
+        this.shownMapping = mapping;
+        this.allAbsPath = [];   // the suggestions depend on the root
+
+        // populate add aliases
+        this.populateAddAliases(settings);
+
+        // load existing aliases
+        this.loadExistingAliases(settings);
+        // load existing override rules
+        this.loadExistingRules(settings);
+
+        // -- advanced settings --
+
+        // populate sub-folders
+        this.populateSubFolders(settings);
+        // populate folder mappings custom rules ( override )
+        this.populateFolderMappingsCustomRules(settings);
+    }
     private async refresh(): Promise<void> {
         const settings = await this.db.getSettings();
         this.loadExistingAliases(settings);
@@ -195,14 +207,6 @@ export class FolderMapping extends Build {
         this.customRuleGhostText.textContent = "";
         this.addCustomRule!.value = this.customRuleSuggestion;
         this.customRuleSuggestion = null;
-    }
-    private setRootPathValue(value: string) {
-        if (!this.rootPath) return;
-        this.rootPath.value = value;
-    }
-    private setDefaultPathValue(value: string) {
-        if (!this.unsortedPath) return;
-        this.unsortedPath.value = value;
     }
     private populateSubFolderMiddleWord(isNovelType: boolean) {
         if (isNovelType) {
@@ -379,11 +383,8 @@ export class FolderMapping extends Build {
         this.activeCustomRules.innerHTML = ''
 
         const mapping = settings.FolderMapping
-        if (!mapping.overrides || mapping.overrides.length === 0) {
-            getElement("#activeCustomRulesContainer")!.style.display = 'none';
-            return
-        }
-        for (const rule of mapping.overrides) {
+        this.setShown('#activeCustomRulesContainer', !!mapping.overrides?.length);
+        for (const rule of mapping.overrides ?? []) {
             const row = this.buildRuleRow(
                 rule.type   ?? 'any',
                 rule.status ?? 'any',
@@ -500,13 +501,7 @@ export class FolderMapping extends Build {
 
     private populateSelect(selectEl: HTMLSelectElement | null, options: string[]): HTMLSelectElement {
         if (!selectEl) throw new Error("Element not found");
-        selectEl.innerHTML = "";
-        options.forEach(value => {
-            const opt = document.createElement("option");
-            opt.value = value;
-            opt.textContent = value;
-            selectEl.appendChild(opt);
-        });
+        this.fillSelect(selectEl, options);
         return selectEl;
     }
 

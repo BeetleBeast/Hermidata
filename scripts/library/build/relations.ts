@@ -28,6 +28,9 @@ export class RelatedWorks extends LibraryBuilder {
 
     private selectedIndex = -1;
 
+    /** What the list was last drawn from */
+    private drawn = '';
+
     private readonly hermidata: HermidataModel;
     private readonly commit: CommitChange;
 
@@ -49,9 +52,19 @@ export class RelatedWorks extends LibraryBuilder {
         window.location.reload();
     }
 
+    /** Draws again only when the group changed, so focus is not lost for nothing */
+    public showStored(): void {
+        if (this.signature(this.relatedGroup()) !== this.drawn) this.render();
+    }
+
+    private signature(group: RelatedEntry[]): string {
+        return JSON.stringify([this.hermidata.id, group.map(({ type, entry }) => [type, entry.id, entry.title, entry.novelType])]);
+    }
+
     public render(): void {
         if (!this.list) return;
         const group = this.relatedGroup();
+        this.drawn = this.signature(group);
         if (this.count) this.count.textContent = group.length ? String(group.length - 1) : '';
 
         if (group.length === 0) {
