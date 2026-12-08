@@ -22,11 +22,13 @@ import { getCurrentTabInfo } from "../core/currentTab";
 import { PartialSaveError } from "../../shared/utils/dedicatedErrors";
 import { shortcutEventListener } from "../core/shortcuts";
 import { initTheme } from "../../shared/utils/Theme";
-import { setClassicLoading } from "../frontend/classicLoading";
+import { revealClassic, setClassicLoading } from "../frontend/classicLoading";
 import { setSubscribableHint } from "../frontend/subscribableHint";
 
 void initTheme();
 setClassicLoading(true);
+// known without loading anything, so it is right from the first frame
+setElement<HTMLSpanElement>(".version", el => el.textContent = ext.runtime.getManifest().version);
 
 const stateConfig = {
     new: {
@@ -120,8 +122,7 @@ class HermidataController {
     public async init(): Promise<void> {
         const settings = await db.getSettings();
 
-        this.populateUI(settings);
-        setClassicLoading(false);
+        await revealClassic(() => this.populateUI(settings));
 
         this.bindEvents();
 
@@ -135,9 +136,9 @@ class HermidataController {
 
         this.service = new HermidataService(settings);
 
-        // log a table of all potential duplicates
-        // set it up in the background
-        setTimeout(() => this.checkForDuplicates(), 0);
+        // log a table of all potential duplicates, in development builds only: release builds drop the table,
+        // and comparing every item with every other one froze the popup for about a second on a large library
+        if (import.meta.env.DEV) setTimeout(() => this.checkForDuplicates(), 0);
     }
     /** Hints on the RSS button that this page can be subscribed to, so RSS mode need not be opened to find out */
     public async showSubscribableHint(): Promise<void> {
@@ -252,8 +253,6 @@ class HermidataController {
         setElement<HTMLTitleElement>('.RSSLinkState-title', el => el.textContent = state.tooltip);
         setElement('.RSSLinkState-svg', el => el.setAttribute('aria-label', state.tooltip));
         setElement<SVGPolygonElement>('.RSSLinkState-polygon', el => el.style.fill = state.color);
-        
-        setElement<HTMLSpanElement>(".version", el => el.textContent = ext.runtime.getManifest().version);
 
         // HDR RSS
         setElement<HTMLInputElement>("#title_HDRss", el => el.value = this.hermidata.title);

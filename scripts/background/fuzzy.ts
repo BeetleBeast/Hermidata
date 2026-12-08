@@ -1,103 +1,48 @@
-import { debugLog, debugGroup, debugGroupEnd } from "../shared/utils/Log";
-import { CalcDiff, PastHermidata } from "../popup/core/Past";
-import { FolderMapping } from "../settings/build/FolderMapping";
-import { getChapterFromTitle, TrimTitle } from "../shared/utils/StringOutput";
-import { getSettings } from "../shared/db/Storage";
-import type { Settings } from "../shared/types";
-import { findNestedFolder, getBookmarkChildren, getFolderRootId } from "./bookmarks";
+import { debugLog } from "../shared/utils/Log";
+import { CalcDiff } from "../popup/core/Past";
+import { getChapterFromTitle, isWebBookmark, TrimTitle } from "../shared/utils/StringOutput";
+import { getAllHermidata } from "../shared/db/Storage";
 import { HermidataModel } from "../shared/utils/HermidataSelector";
-import type { FuzzyBookmarkMatches, FuzzyHermidataMatches, FuzzyMatchResult } from "../shared/types/rss";
-
-const fuzzyCache = new Map();
+import type { PageTracking, TrackingState } from "../shared/types";
 
 /**
- * Return the bookmark after a fuzzy search instead of a direct search
- * @param {*} currentTab 
- * @returns 
+ * How far the library tracks the page in this tab: its saved address or chapter ( `chapter` ),
+ * only its title ( `title` ), or not at all.
  */
-async function hasRelatedBookmark(currentTab: chrome.tabs.Tab): Promise<FuzzyMatchResult>  {
-    const BrowserRoot = getFolderRootId(); // the folder addBookmark files into
-    const settings = await getSettings();
+export async function getPageTracking(tab: chrome.tabs.Tab): Promise<PageTracking> {
+    if (!tab.url) return { state: 'untracked' };
 
-    if (!settings) return { type: 'none' };
+    const items = Object.values(await getAllHermidata()).map(entry => new HermidataModel(entry));
 
-    let folderPaths: string[] = getFolderPathsFromMapping(settings);
-    
-    const resultFuzzyBookmark = await detectFuzzyBookmark(currentTab, folderPaths, BrowserRoot);
-    const resultFuzzyHermidata = await detectFuzzyHermidata(currentTab);
+    const saved = items.find(item => item.GetUrl() === tab.url);
+    if (saved) return trackedAs('chapter', saved);
 
-    if ( resultFuzzyBookmark.hasValidFuzzyBookmark ) {
-        return {
-            type: 'bookmark',
-            match: resultFuzzyBookmark.fuzzyMatches[0],
-            sameChapter: isSameChapterCount(resultFuzzyBookmark.fuzzyMatches[0], currentTab)
-        }
-    }
-    else if ( resultFuzzyHermidata.hasValidFuzzyHermidata ) {
-        return {
-            type: 'hermidata',
-            match: resultFuzzyHermidata.fuzzyMatches[0],
-            sameChapter: isSameChapterCount(resultFuzzyHermidata.fuzzyMatches[0], currentTab)
-        }
-    }
-    else return { type: 'none' };
+    // titles are only compared on web pages: "New Tab" and the like are never a chapter
+    if (!tab.title || !isWebBookmark(tab.url)) return { state: 'untracked' };
+
+    const matches = findTitleMatches(items, TrimTitle.trimTitle(tab.title, tab.url).title);
+    if (!matches.length) return { state: 'untracked' };
+
+    const chapter = getChapterFromTitle(tab.title, tab.url);
+    const sameChapter = matches.find(item => item.GetChapter() === chapter);
+
+    return sameChapter ? trackedAs('chapter', sameChapter) : trackedAs('title', matches[0]);
 }
 
-export async function hasRelatedBookmarkCached(tab: chrome.tabs.Tab): Promise<FuzzyMatchResult> {
-    if (fuzzyCache.has(tab.url)) return fuzzyCache.get(tab.url);
-    const result = await hasRelatedBookmark(tab);
-    fuzzyCache.set(tab.url, result);
-    return result;
+function trackedAs(state: TrackingState, item: HermidataModel): PageTracking {
+    return { state, colour: item.getBookmark()?.color };
 }
 
-// Generate all possible folder paths from the new mapping system
-function getFolderPathsFromMapping(settings: Settings): string[] {
-    const folderPaths: Set<string> = new Set();
-    
-    if (!settings?.ContentTypesAndStatuses.TYPE_OPTIONS || !settings?.ContentTypesAndStatuses.STATUS_OPTIONS || !settings?.FolderMapping) return [];
-    
-    for (const novelType of Object.values(settings.ContentTypesAndStatuses.TYPE_OPTIONS)) {
-        for (const readStatus of Object.values(settings.ContentTypesAndStatuses.STATUS_OPTIONS)) {
-            const path = FolderMapping.resolveFolder( novelType, readStatus, settings.FolderMapping );
-            folderPaths.add(path);
-        }
-    }
-    
-    // Remove duplicates (in case multiple type/status combos resolve to same path)
-    return [...folderPaths];
-}
+/** The items whose title looks like the page's, best first */
+function findTitleMatches(items: HermidataModel[], trimmedTitle: string, threshold = 0.8): HermidataModel[] {
+    const matches = items
+        .map(item => ({ item, similarity: bestTitleSimilarity(item, trimmedTitle) }))
+        .filter(match => match.similarity >= threshold)
+        .sort((a, b) => b.similarity - a.similarity);
 
+    for (const { item, similarity } of matches) debugLog(`[Fuzzy Match ${similarity.toFixed(2)}] "${item.title}" ↔ "${trimmedTitle}"`);
 
-async function detectFuzzyHermidata(currentTab: chrome.tabs.Tab, threshold = 0.8): Promise<{hasValidFuzzyHermidata: boolean, fuzzyMatches: FuzzyHermidataMatches[]}> {
-    const fuzzyMatches: FuzzyHermidataMatches[] = [];
-    const allHermidata = await PastHermidata.getAllHermidata();
-    debugGroup("Fuzzy Bookmark Detection");
-    if (!currentTab.title || !currentTab.url) {
-        debugGroupEnd();
-        throw new Error("No title or url");
-    }
-    const trimmedTitle = TrimTitle.trimTitle(currentTab.title, currentTab.url).title;
-    debugLog(`Current tab: "${currentTab.title}", trimmed: "${trimmedTitle}"`);
-    for (const element of Object.keys(allHermidata)) {
-        const index = element;
-
-        const hermidata = new HermidataModel(allHermidata[index]);
-        const score = bestTitleSimilarity(hermidata, trimmedTitle);
-        if (score >= threshold) {
-            fuzzyMatches.push({
-                bookmarkTitle: hermidata.title,
-                fuzzySearchUrl: hermidata.GetUrl(),
-                currentUrl: currentTab.url,
-                chapter: hermidata.GetChapter() || Number.NaN,
-                similarity: score
-            });
-            debugLog(`[Fuzzy Match ${score.toFixed(2)}] "${hermidata.title}" ↔ "${trimmedTitle}"`);
-        }
-    }
-
-    debugGroupEnd();
-    const hasValidFuzzyHermidata = fuzzyMatches.length > 0;
-    return {hasValidFuzzyHermidata, fuzzyMatches};
+    return matches.map(match => match.item);
 }
 /** The highest similarity between the tab title and the item's title or any of its alt titles */
 export function bestTitleSimilarity(hermidata: HermidataModel, trimmedTitle: string): number {
@@ -105,53 +50,4 @@ export function bestTitleSimilarity(hermidata: HermidataModel, trimmedTitle: str
     let best = 0;
     for (const title of titles) best = Math.max(best, CalcDiff(title, trimmedTitle));
     return best;
-}
-async function detectFuzzyBookmark(currentTab: chrome.tabs.Tab, folderPaths: string[], BrowserRoot: string, threshold = 0.8): 
-    Promise<{hasValidFuzzyBookmark: boolean, fuzzyMatches: FuzzyBookmarkMatches[]}> {
-    const fuzzyMatches: FuzzyBookmarkMatches[] = [];
-    
-
-    for (const folderPath of folderPaths) {
-        if (!folderPath) continue;
-
-        const pathSegments = folderPath.split('/').filter(Boolean);
-
-        const finalFolderId = await findNestedFolder(pathSegments, BrowserRoot)
-        if (!finalFolderId) continue;
-        const bookmarks = await getBookmarkChildren(finalFolderId);
-
-        for (const bookmark of bookmarks) {
-            if (!currentTab.title) continue;
-            const score = CalcDiff(bookmark.title, currentTab.title);
-
-            if (score >= threshold) {
-                fuzzyMatches.push({
-                    folderPath: folderPath,
-                    bookmarkTitle: bookmark.title,
-                    fuzzySearchUrl: bookmark.url!,
-                    currentUrl: currentTab.url,
-                    similarity: score
-                });
-
-                debugLog(`[Fuzzy Match ${score.toFixed(2)}] "${bookmark.title}" ↔ "${currentTab.title}" in folder "${folderPath}"`);
-            }
-        }
-    }
-
-    const hasValidFuzzyBookmark = fuzzyMatches.length > 0;
-    return ({ hasValidFuzzyBookmark, fuzzyMatches });
-}
-
-function isSameChapterCount(a: (FuzzyBookmarkMatches | FuzzyHermidataMatches),b: chrome.tabs.Tab) {
-    let isSameNumber = false;
-
-    const fuzzyChapter = (a as FuzzyHermidataMatches).chapter ?? getChapterFromTitle(a.bookmarkTitle, a.fuzzySearchUrl)
-    if (!b.title || !b.url) return isSameNumber
-    // default title: <title> - chapter <chapter number>
-    const currentTabChapter = getChapterFromTitle(b.title, b.url)
-
-
-
-    if ( fuzzyChapter === currentTabChapter) isSameNumber = true
-    return isSameNumber
 }

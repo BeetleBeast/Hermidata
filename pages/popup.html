@@ -39,6 +39,7 @@
                 </svg>
             </button>
             <input id="title" class="autoInput" data-name="Title" type="text" spellcheck="false" placeholder="Title" aria-label="Title" />
+            <span class="skeleton" aria-hidden="true"></span>
             <button class="openSettings" type="button" aria-label="Open settings" title="Settings">
                 <img alt="" class="icon imgSettings" src='../assets/icon/settings_24.png'/>
             </button>
@@ -59,10 +60,11 @@
                                 <p id="previousChapter" class="autoInput" data-name="PreviousChapter" type="number" aria-label="Previous chapter"></p>
                                 <span id="chapterArrow" aria-hidden="true">=></span>
                                 <input id="chapter" class="autoInput" data-name="Chapter" type="number" placeholder="Chapter" aria-label="Current chapter"/>
+                                <span class="skeleton" aria-hidden="true"></span>
                         </td></div>
-                        <td><select id="Type" class="autoInput" data-name="Type" type="text" title="Type" aria-label="Type"></select></td>
-                        <td><select id="status" class="autoInput" data-name="Status" type="text" title="Status" aria-label="Read status"></select></td>
-                        <td><select id="NovelStatus" class="autoInput" data-name="NovelStatus" type="text" title="NovelStatus" aria-label="Novel status"></select></td>
+                        <td><select id="Type" class="autoInput" data-name="Type" type="text" title="Type" aria-label="Type"></select><span class="skeleton" aria-hidden="true"></span></td>
+                        <td><select id="status" class="autoInput" data-name="Status" type="text" title="Status" aria-label="Read status"></select><span class="skeleton" aria-hidden="true"></span></td>
+                        <td><select id="NovelStatus" class="autoInput" data-name="NovelStatus" type="text" title="NovelStatus" aria-label="Novel status"></select><span class="skeleton" aria-hidden="true"></span></td>
                     </tr>
                 </tbody>
             </table>
@@ -74,6 +76,7 @@
                     <td class="tags-container">
                         <div class="autocomplete-wrapper">
                             <input id="tags" class="autoInput" data-name="Tag" type="text" placeholder="add tag..." aria-label="Add tag" autocomplete="off" />
+                            <span class="skeleton" aria-hidden="true"></span>
                             <span class="autocomplete-ghost" aria-hidden="true"></span>
                         </div>
                         <div id="tag-pill-container" role="list" aria-label="Tags"></div>
@@ -81,7 +84,7 @@
                 </tr>
                 <tr>
                     <th class="HEADER notes-header" scope="row">Notes</th>
-                    <td><input id="notes" class="autoInput" data-name="Notes" type="text" placeholder="optional..." aria-label="Notes" /></td>
+                    <td><input id="notes" class="autoInput" data-name="Notes" type="text" placeholder="optional..." aria-label="Notes" /><span class="skeleton" aria-hidden="true"></span></td>
                 </tr>
             </table>
         </div>
@@ -108,7 +111,7 @@
                 </svg>
                 <h3 id="isNewHermidata" role="status" aria-live="polite"></h3>
             </div>
-            <div class="versionContainer">Version: <span class="version">v0.18.4</span></div>
+            <div class="versionContainer">Version: <span class="version"></span></div>
         </div>
     </section>
 </section>

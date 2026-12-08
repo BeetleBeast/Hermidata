@@ -150,7 +150,7 @@ dist/        Generated build output (created by `npm run build`)
 | `bookmarks` | Create and manage browser bookmarks |
 | `tabs` | Read current tab URL and title |
 | `activeTab` | Access the active tab when you open Hermidata, even if you have restricted the extension's site access |
-| `cookies` | Read Firefox's cookie-store ID to open links in the same container in a new tab |
+| `cookies` | Read Firefox's cookie-store ID to open links in the same container in a new tab, and to keep Hermidata's own pages out of containers |
 | `storage` | Persist settings and cache |
 | `identity` | Google OAuth authentication (Sheets sync only) |
 | `contextMenus` | Right-click save option |

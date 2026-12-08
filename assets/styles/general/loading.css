@@ -65,13 +65,39 @@ span.loading-bar-label {
 
 
 
-/* shimmer for a field whose value is still loading: background-image: var(--loading-shimmer), background-size: 200% 100%, animation: loading-shimmer.
-   it stays close to the background of the field, so it only hints at loading instead of drawing the eye */
+/* skeleton bar for content that is still loading, with a glow that travels across it from right to left.
+   the glow moves by transform, so it keeps moving while the page is busy loading */
 :root {
-	--loading-shimmer: linear-gradient(90deg, var(--bg) 25%, color-mix(in srgb, var(--text) 7%, var(--bg)) 50%, var(--bg) 75%);
+	--loading-glow: rgb(255 255 255 / 0.2);
+}
+:root[data-theme="light"] {
+	--loading-glow: rgb(255 255 255 / 0.75);
+}
+
+.skeleton {
+	height: 10px;
+	border-radius: 5px;
+	overflow: hidden;
+	background-color: color-mix(in srgb, var(--text) 14%, var(--bg));
+	pointer-events: none;
+}
+
+.skeleton::after {
+	content: "";
+	display: block;
+	height: 100%;
+	background: linear-gradient(90deg, transparent, var(--loading-glow), transparent);
+	/* starts part-way, so the glow is already on the bar during a short load */
+	animation: loading-shimmer 1.1s linear -0.35s infinite;
 }
 
 @keyframes loading-shimmer {
-	0% { background-position: 200% 0; }
-	100% { background-position: -200% 0; }
+	from { transform: translateX(100%); }
+	to { transform: translateX(-100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.skeleton::after {
+		display: none;
+	}
 }

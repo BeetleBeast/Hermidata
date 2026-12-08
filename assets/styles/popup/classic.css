@@ -221,21 +221,52 @@ input[type=number]::-webkit-inner-spin-button {
 .main[aria-busy="true"] {
     cursor: progress;
 }
-input.autoInput[data-loading="true"],
-select.autoInput[data-loading="true"] {
-    color: transparent;
-    background-image: var(--loading-shimmer);
-    background-size: 200% 100%;
-    animation: loading-shimmer 2s linear infinite;
+/* each field gives way to a skeleton bar where its text will appear ( the bar and its glow are in loading.css ) */
+.autoInput[data-loading="true"] {
+    visibility: hidden;
 }
-input.autoInput[data-loading="true"]::placeholder {
-    color: transparent;
+.skeleton {
+    display: none;
+    /* centred in the cell, or in the grid area for the title */
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 45%;
 }
-@media (prefers-reduced-motion: reduce) {
-    input.autoInput[data-loading="true"],
-    select.autoInput[data-loading="true"] {
-        animation: none;
-    }
+.main[aria-busy="true"] .skeleton {
+    display: block;
+}
+.main td,
+.topMain {
+    position: relative;
+}
+.topMain .skeleton {
+    grid-column: 2;
+    grid-row: 1;
+}
+.chapter-container .skeleton {
+    width: 40px;
+}
+/* left aligned fields: mostly empty, so as wide as their placeholder text */
+.autocomplete-wrapper .skeleton,
+#notes + .skeleton {
+    right: auto;
+    width: 60px;
+}
+#notes + .skeleton {
+    left: 1%;
+}
+/* loading is over: the form crossfades from its bars to its values ( see revealClassic ).
+   only the form is captured, and only for this transition, the rest of the popup stays live */
+html:root.classic-revealing {
+    view-transition-name: none;
+}
+.classic-revealing .main {
+    view-transition-name: classic-main;
+}
+::view-transition-old(classic-main),
+::view-transition-new(classic-main) {
+    animation-duration: 300ms;
 }
 #Type {
     cursor: pointer;

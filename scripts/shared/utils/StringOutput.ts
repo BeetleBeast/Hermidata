@@ -1,9 +1,10 @@
 /// <reference types="firefox-webext-browser" />
+import { logConsoleError } from "./ErrorMessage";
 import type { PickedElementData } from '../types/rss';
-import type { AnyNovelType, Hermidata, RegexConfig, TrimmedTitle } from '../types';
+import type { AnyNovelType, Hermidata, RegexConfig, TrimmedTitle, PageTracking } from '../types';
 import { HermidataModel } from './HermidataSelector';
 import { browserApi, ext } from './BrowserCompat';
-import { ICON_FLAG_COLOUR, ICON_FLAG_SHADE, ICON_IDLE_FLAG_COLOUR, ICON_LETTER_COLOUR, ICON_PATHS, ICON_STORE_VIEWBOX, ICON_TIE_SHADE, ICON_TOOLBAR_VIEWBOX } from '../constants/icon';
+import { ICON_FLAG_COLOUR, ICON_FLAG_SHADE,ICON_LETTER_COLOUR, ICON_PATHS, ICON_STORE_VIEWBOX, ICON_TIE_SHADE, ICON_TOOLBAR_VIEWBOX } from '../constants/icon';
 
 const CHAPTER_KEYWORDS = ['episode', 'chapter', 'chap', 'ch'] as const;
 const LOCALIZED_TITLE_KEYWORDS = ['chapitre', 'capitulo', 'kapitel', 'capitolo'] as const;
@@ -192,7 +193,35 @@ export function normalizeDateToIso(rawDate: string): string {
     return new Date(date)?.toISOString();
 }
 
-function drawIcon(size: number, flagColour: string): ImageData {
+function drawFlag(ctx: OffscreenCanvasRenderingContext2D, flagColour: string): void {
+    const cloth = new Path2D(ICON_PATHS.flag);
+    const shade = ctx.createLinearGradient(ICON_FLAG_SHADE.x1, 0, ICON_FLAG_SHADE.x2, 0);
+    for (const [offset, colour] of ICON_FLAG_SHADE.stops) shade.addColorStop(offset, colour);
+    ctx.fillStyle = flagColour;
+    ctx.fill(cloth);
+    ctx.fillStyle = shade;
+    ctx.fill(cloth);
+}
+function drawLetter(ctx: OffscreenCanvasRenderingContext2D, letterColour: string): void {
+    ctx.fillStyle = letterColour;
+    for (const d of ICON_PATHS.letter) ctx.fill(new Path2D(d));
+
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = letterColour;
+    ctx.stroke(new Path2D(ICON_PATHS.hairline));
+}
+/** The bands that tie the flag to the right stem */
+function drawTies(ctx: OffscreenCanvasRenderingContext2D, flagColour: string): void {
+    const ties = new Path2D(ICON_PATHS.ties);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = flagColour;
+    ctx.stroke(ties);
+    ctx.strokeStyle = ICON_TIE_SHADE;
+    ctx.stroke(ties);
+}
+/** A grey letter; a tracked title adds the flag, the tracked chapter also colours the letter */
+function drawIcon(size: number, { state, colour }: PageTracking): ImageData {
     const canvas = new OffscreenCanvas(size, size);
     const ctx = canvas.getContext('2d')!;
 
@@ -201,50 +230,20 @@ function drawIcon(size: number, flagColour: string): ImageData {
     const scale = size / view.size;
     ctx.setTransform(scale, 0, 0, scale, -view.x * scale, -view.y * scale);
 
-    const cloth = new Path2D(ICON_PATHS.flag);
-    const shade = ctx.createLinearGradient(ICON_FLAG_SHADE.x1, 0, ICON_FLAG_SHADE.x2, 0);
-    for (const [offset, colour] of ICON_FLAG_SHADE.stops) shade.addColorStop(offset, colour);
-    ctx.fillStyle = flagColour;
-    ctx.fill(cloth);
-    ctx.fillStyle = shade;
-    ctx.fill(cloth);
+    const flagColour = state === 'untracked' ? undefined : colour ?? ICON_FLAG_COLOUR;
+    const letterColour = state === 'chapter' ? colour ?? ICON_FLAG_COLOUR : ICON_LETTER_COLOUR;
 
-    ctx.fillStyle = ICON_LETTER_COLOUR;
-    for (const d of ICON_PATHS.letter) ctx.fill(new Path2D(d));
-
-    ctx.lineCap = 'round';
-    ctx.lineWidth = 2.5;
-    ctx.strokeStyle = ICON_LETTER_COLOUR;
-    ctx.stroke(new Path2D(ICON_PATHS.hairline));
-
-    const ties = new Path2D(ICON_PATHS.ties);
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = flagColour;
-    ctx.stroke(ties);
-    ctx.strokeStyle = ICON_TIE_SHADE;
-    ctx.stroke(ties);
+    if (flagColour) drawFlag(ctx, flagColour);
+    drawLetter(ctx, letterColour);
+    if (flagColour) drawTies(ctx, flagColour);
 
     return ctx.getImageData(0, 0, size, size);
 }
-async function getTabId(): Promise<number | undefined> {
-    const [currentTab] = await ext.tabs.query({ active: true, currentWindow: true });    
-    return currentTab?.id;
-}
-/**
- * set a dynamic icon
- * @param isFound - if the Hermidata is found
- * @param colour - the new colour of the icon
-*/
-export async function setDynamicIcon(isFound: boolean, colour?: string, currentTabId?: number): Promise<void> {
-    const newColour = isFound ? colour ?? ICON_FLAG_COLOUR : ICON_IDLE_FLAG_COLOUR;
-
-    let tabId: number | undefined = currentTabId ?? await getTabId();
-
-    if (!tabId) return;
-
+/** Sets the toolbar icon of one tab to match how far its page is tracked */
+export async function setDynamicIcon(tracking: PageTracking, tabId: number): Promise<void> {
     const sizes = [16, 32, 48, 128];
     const imageData: Record<number, ImageData> = {};
-    for (const size of sizes) imageData[size] = drawIcon(size, newColour);
+    for (const size of sizes) imageData[size] = drawIcon(size, tracking);
 
     await ext.action.setIcon({ imageData, tabId });
 }
@@ -368,7 +367,7 @@ export async function openLink(path: string, location: 'newTab' | 'newWindow' | 
 
     const url = isExternal ? path : ext.runtime.getURL(`dist/pages/${path}`);
 
-    if (isFirefox && location === 'newTab') return openInSameContainer(url, scrollPositionY);
+    if (isFirefox && location === 'newTab') return Containers.openTab(url, scrollPositionY);
 
     // an external page ( or a scroll position to restore ) is the browser's active tab to handle, this page can't navigate it
     if (location === 'sameTab' && !isExternal && scrollPositionY === 0 && !inBrowserTab) return window.location.assign(url);
@@ -424,18 +423,76 @@ function openInSpecificYPosition(tab: browser.tabs.Tab | undefined, scrollPositi
     chrome.tabs.onUpdated.addListener(onUpdated);
     chrome.tabs.onRemoved.addListener(onRemoved);
 }
-/** Get the current tab's `cookieStoreId` and pass it straight to `tabs.create`:*/
-async function openInSameContainer(url: string, scrollPositionY: number): Promise<void> {
-    // Containers (cookieStoreId) only exist in Firefox's own tab types
-    const firefoxTabs = browserApi?.tabs as unknown as typeof browser.tabs | undefined;
-    if (!firefoxTabs) return; // shouldn't happen since caller already checked isFirefox
+/**
+ * Firefox ( and Zen ) container tabs. Tabs only carry a `cookieStoreId` with the `cookies` permission.
+ *
+ * A container has its own IndexedDB and localStorage, apart from the background's. An extension page running in one
+ * would save entries, covers and encryption keys where nothing else reads them, so no page of ours stays in one.
+ */
+export class Containers {
+    private static readonly DEFAULT_STORE = 'firefox-default';
+    private static readonly PREFIX = 'firefox-container-';
+    /** In the url of a page that was opened again, so a browser that puts it back in a container cannot loop */
+    private static readonly LEFT_MARKER = 'leftContainer';
 
-    const [currentTab] = await firefoxTabs.query({ active: true, currentWindow: true });
-    
-    const cookieStoreId = currentTab.cookieStoreId; // inherits the container
+    /**
+     * Opens this page again outside its container and closes this tab. Call before the page reads or writes anything.
+     * @returns true when this page is being replaced, so it must not start
+     */
+    public static async leavePage(): Promise<boolean> {
+        try {
+            const tab = await ext.tabs?.getCurrent?.(); // undefined in the popup, which is not a tab
+            if (!tab?.id || !this.containerOf(tab)) return false;
 
-    const tab = await firefoxTabs.create({ url, cookieStoreId });
-    openInSpecificYPosition(tab, scrollPositionY);
+            const url = new URL(window.location.href);
+            if (url.searchParams.has(this.LEFT_MARKER)) {
+                this.showWarning();
+                return false;
+            }
+            url.searchParams.set(this.LEFT_MARKER, '1');
+
+            const firefoxTabs = ext.tabs as unknown as typeof browser.tabs;
+            await firefoxTabs.create({ url: url.href, cookieStoreId: this.DEFAULT_STORE, windowId: tab.windowId, index: tab.index + 1 });
+            await firefoxTabs.remove(tab.id);
+            return true;
+        } catch (error) {
+            logConsoleError('[Containers] Could not open the page outside its container:', error);
+            this.showWarning();
+            return false;
+        }
+    }
+
+    /**
+     * Opens a new Firefox tab that keeps the current tab's container, so a saved page opens with the right logins.
+     * An extension page is the exception: it never opens in a container.
+     * Outside a container nothing is passed, so the browser ( e.g. a Zen workspace ) picks one itself.
+     */
+    public static async openTab(url: string, scrollPositionY: number): Promise<void> {
+        // Containers (cookieStoreId) only exist in Firefox's own tab types
+        const firefoxTabs = browserApi?.tabs as unknown as typeof browser.tabs | undefined;
+        if (!firefoxTabs) return; // shouldn't happen since caller already checked isFirefox
+
+        const [currentTab] = await firefoxTabs.query({ active: true, currentWindow: true });
+        const container = this.containerOf(currentTab);
+        const cookieStoreId = container && url.startsWith(ext.runtime.getURL('')) ? this.DEFAULT_STORE : container;
+
+        const tab = await firefoxTabs.create(cookieStoreId ? { url, cookieStoreId } : { url });
+        openInSpecificYPosition(tab, scrollPositionY);
+    }
+
+    /** The container of a tab, undefined outside one ( normal and private windows, Chrome ) */
+    private static containerOf(tab: chrome.tabs.Tab | browser.tabs.Tab): string | undefined {
+        const store = (tab as browser.tabs.Tab).cookieStoreId;
+        return store?.startsWith(this.PREFIX) ? store : undefined;
+    }
+
+    private static showWarning(): void {
+        const warning = document.createElement('p');
+        warning.className = 'container-warning';
+        warning.setAttribute('role', 'alert');
+        warning.textContent = 'This tab is in a container, so some changes made here may not be saved. Open this page in a tab without a container.';
+        document.body.prepend(warning);
+    }
 }
 
 export function getTitleAndChapterFromUrl(url: string): { title: string | null, chapter: number } {

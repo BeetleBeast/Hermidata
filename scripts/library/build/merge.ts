@@ -318,7 +318,7 @@ export class HermidataMerge extends LibraryBuilder {
 
         const note = document.createElement('p');
         note.className = 'merge-section-hint';
-        note.textContent = 'Lists and related titles are joined, the furthest reading progress and the earliest added date win, and an empty field takes the other entry\'s value.';
+        note.textContent = 'Lists and related titles are joined, the furthest reading progress and the earliest added date win, and an empty field takes the other entry\'s value. Markers with the same name become one at the further chapter; a link to another site stays as its own marker.';
 
         const chips = document.createElement('ul');
         chips.className = 'merge-auto-list';

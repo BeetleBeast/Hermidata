@@ -1,5 +1,8 @@
 // Geometry of the toolbar icon, in the 128×128 space of assets/icon/hermidata.svg.
-// The blackletter H stays grey; the flag on its right stem takes the bookmark colour.
+// Untracked pages show a grey blackletter H. A tracked title adds a flag on its right
+// stem in the bookmark colour; the tracked chapter colours the H as well.
+
+import type { TrackingState } from '../types';
 
 /** Visible area for toolbar sizes: the artwork without the store padding. */
 export const ICON_TOOLBAR_VIEWBOX = { x: 10, y: 17, size: 106 } as const;
@@ -8,8 +11,6 @@ export const ICON_STORE_VIEWBOX = { x: 0, y: 3, size: 128 } as const;
 
 export const ICON_LETTER_COLOUR = '#9aa0a6';
 export const ICON_FLAG_COLOUR = '#5979d6';
-/** Flag colour when the page is not in the library. */
-export const ICON_IDLE_FLAG_COLOUR = '#e3e3e3';
 
 export const ICON_PATHS = {
     flag: 'M76 31C84 24 92 38 100 32C104 29.5 108 29 113 31L105 43.5 113 56C109 54 105 54.5 100 57C92 63 84 49 76 56Z',
@@ -36,3 +37,10 @@ export const ICON_FLAG_SHADE = {
 } as const;
 
 export const ICON_TIE_SHADE = 'rgba(0, 0, 0, 0.2)';
+
+/** Tooltip of the toolbar icon */
+export const ICON_TITLES: Record<TrackingState, string> = {
+    untracked: 'Bookmark it!',
+    title: 'Tracked, but not at this chapter',
+    chapter: 'Already bookmarked!',
+};

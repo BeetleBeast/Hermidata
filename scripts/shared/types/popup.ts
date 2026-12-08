@@ -58,9 +58,10 @@ export type ReleaseSchedule = 'Once' | 'Daily' | 'Weekly' | 'Monthly' | 'Yearly'
 /**
  * Where a title sits in the story of its related titles ( a link `{ type: 'sequel', id: B }`: B is a sequel ).
  * It describes the title itself, so every related title lists B with the same type. The medium is not part of it:
- * a novel and its manga are both the main story, told apart by their `novelType`.
+ * a novel and its manga are both the main story, told apart by their `novelType`. A `reRelease` is a story of the
+ * group published again, reprinted or remade.
  */
-export type RelatedWorkType = 'mainStory' | 'prequel' | 'sequel' | 'sideStory' | 'spinOff' | 'summary';
+export type RelatedWorkType = 'mainStory' | 'prequel' | 'sequel' | 'sideStory' | 'spinOff' | 'reRelease' | 'summary';
 
 export type RelatedWork = {
     type: RelatedWorkType;
@@ -524,3 +525,12 @@ export type QueuedNovelSave = {
     args: SaveTargetOptions;
     result: Promise<SaveNovelResponse>;
 };
+
+/** `title`: the library has this title; `chapter`: also at the chapter on the page */
+export type TrackingState = 'untracked' | 'title' | 'chapter';
+
+export interface PageTracking {
+    state: TrackingState;
+    /** Bookmark colour of the matching item */
+    colour?: string;
+}

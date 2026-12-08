@@ -4,7 +4,7 @@ import { CalcDiff, PastHermidata } from "../../popup/core/Past";
 import { makeHermidata } from "../../popup/core/save";
 import { confirmMigrationPrompt, customConfirm } from "../../popup/frontend/confirm";
 import { getAllHermidata, getAllHermidataWithRss, getDb, readAllHermidata, readAllRawFeeds, isHermidataV1, isHermidataV10, isHermidataV2, isHermidataV3, isHermidataV4, isHermidataV5, isHermidataV6, isHermidataV7, isHermidataV8, isHermidataV9, removeRawFeeds } from "../db/db";
-import { getHermidataViaKey, setAllHermidata, setAllRawFeeds, moveHermidata } from "../db/Storage";
+import { getHermidataViaKey, setAllHermidata, setAllRawFeeds, moveHermidata, dbAccess } from "../db/Storage";
 import { getChapterFromTitle, normalizeDateToIso, generateBookmarkId, generateHermidataHash, generateRawFeedId, TrimTitle } from "..//utils/StringOutput";
 import type { AllHermidata, AnyHermidataVersion, AnyNovelStatus, AnyNovelType, Bookmark, BookmarkV1, BookmarkV2, BookmarkV3, BookmarkV4, BookmarkV5, Feed, FeedItem, FeedItemV1, FeedV1, Hermidata, HermidataImageSource, HermidataV1, HermidataV10, HermidataV11, HermidataV12, HermidataV2, HermidataV3, HermidataV4, HermidataV5, HermidataV6, HermidataV7, HermidataV8, HermidataV9, Migration, migrationReturn, PotentialSameHermidata, RawFeed, RawFeedV1, Settings, HermidataMigrationConfiguration, ScalarConflict, ContentWarning } from "../types";
 import { HermidataModel } from "../utils/HermidataSelector";
@@ -478,14 +478,6 @@ export class HermidataMigration {
         }
         return Array.from(merged.values());
     }
-    private static reconcileBookmarkKeys(bookmarks: Record<string, Bookmark>): Record<string, Bookmark> {
-        const reconciled: Record<string, Bookmark> = {};
-
-        for (const bookmark of Object.values(bookmarks)) {
-            reconciled[generateBookmarkId(bookmark.label)] = bookmark;
-        }
-        return reconciled;
-    }
     private static recomputeHermidataId(record: Hermidata): string {
         return generateHermidataHash(record.title, record.novelType, record?.chapter?.bookmarks?.[record.chapter?.bookmarkInUse]?.url);
     }
@@ -520,7 +512,7 @@ export class HermidataMigration {
             return a; // placeholder until user resolves it
         };
         
-        const { merged: bookmarks } = this.mergeBookmarks(keep.chapter.bookmarks, discard.chapter.bookmarks);
+        const bookmarks = BookmarkMerge.merge(keep.chapter.bookmarks, discard.chapter.bookmarks);
         autoResolved.push("chapter.bookmarks");
         
         const merged: Hermidata = {
@@ -572,37 +564,6 @@ export class HermidataMigration {
         
         return { merged, conflicts, autoResolved };
     }
-    private static mergeBookmarks( aRaw: Record<string, Bookmark>, bRaw: Record<string, Bookmark> ): { merged: Record<string, Bookmark>; conflicts: ScalarConflict[] } {
-        const a = this.reconcileBookmarkKeys(aRaw);
-        const b = this.reconcileBookmarkKeys(bRaw);
-
-        const merged: Record<string, Bookmark> = { ...a };
-        const conflicts: ScalarConflict[] = [];
-        
-        for (const [id, bBookmark] of Object.entries(b)) {
-            const aBookmark = merged[id];
-            if (!aBookmark) {
-            merged[id] = bBookmark; // new bookmark, just add it
-            continue;
-            }
-            // same id exists in both — only a real conflict if content actually differs
-            if (JSON.stringify(aBookmark) !== JSON.stringify(bBookmark)) {
-            // usually safe to auto-keep whichever was updated more recently
-            merged[id] = new Date(aBookmark.updatedAt) >= new Date(bBookmark.updatedAt)
-                ? aBookmark
-                : bBookmark;
-            }
-        }
-        
-        // ensure only one isPrimary survives
-        const primaries = Object.values(merged).filter(bm => bm.isPrimary);
-        if (primaries.length > 1) {
-            primaries.slice(1).forEach(bm => { bm.isPrimary = false; });
-        }
-        
-        return { merged, conflicts };
-    }
-    
     private static applyConflictResolution(merged: Hermidata, path: string, value: unknown): void {
         // Only the fields that can ever end up in `conflicts` need a setter here —
         // this list should stay in sync with the flagOrSkip(...) calls in mergeHermidata().
@@ -618,6 +579,10 @@ export class HermidataMigration {
         setter(merged, value);
     }
 
+    /**
+     * The Library's merge. It writes through the background like every other page write: a Library page in a Firefox
+     * container has its own IndexedDB, so a write from the page itself would leave both entries in the library.
+     */
     public static async mergeTwoHermidataWithConfiguration(recordToKeep: Hermidata, recordToRemove: Hermidata, config: HermidataMigrationConfiguration): Promise<{
         merged: boolean;
         removedIds: string[];
@@ -640,14 +605,15 @@ export class HermidataMigration {
             }
 
             merged.id = this.recomputeHermidataId(merged);
+            const db = new dbAccess();
             
             if (merged.id !== recordToKeep.id) {
                 // identity shifted — neither original key is valid for the merged record, unless it came out as the id of one of them
                 removedIds.push(...[recordToKeep.id, recordToRemove.id].filter(id => id !== merged.id));
-                await moveHermidata(recordToRemove.id, merged.id, merged);
-                await moveHermidata(recordToKeep.id, merged.id, merged); // the kept record moves too, so its links, image and open pages follow it
+                await db.moveHermidata(recordToRemove.id, merged.id, merged);
+                await db.moveHermidata(recordToKeep.id, merged.id, merged); // the kept record moves too, so its links, image and open pages follow it
             } else {
-                await moveHermidata(recordToRemove.id, merged.id, merged);
+                await db.moveHermidata(recordToRemove.id, merged.id, merged);
                 removedIds.push(recordToRemove.id);
             }
 
@@ -1295,5 +1261,108 @@ export class HermidataMigration {
                 },
             },
         };
+    }
+}
+
+/**
+ * The markers of two entries that are merged into one. Markers with different names are all kept. Two with the same
+ * name ( e.g. both "Primary" ) are one reading position: the further one, with the history of both. When they link to
+ * different sites, the other link stays as a marker of its own, so merging never loses a link.
+ */
+export class BookmarkMerge {
+
+    /** The markers of the merged entry, those of the kept entry first. The given markers are not changed */
+    public static merge(keep: Record<string, Bookmark>, discard: Record<string, Bookmark>): Record<string, Bookmark> {
+        const markers: Record<string, Bookmark> = {};
+        for (const bookmark of [...Object.values(keep), ...Object.values(discard)]) this.add(markers, bookmark);
+
+        const primary = Object.keys(markers).find(id => markers[id].isPrimary);
+        for (const [id, bookmark] of Object.entries(markers)) markers[id] = { ...bookmark, isPrimary: id === primary };
+        return markers;
+    }
+
+    /** Adds a marker under the id of its name, combining it with the one already there */
+    private static add(markers: Record<string, Bookmark>, bookmark: Bookmark): void {
+        const id = generateBookmarkId(bookmark.label);
+        const existing = markers[id];
+        if (!existing) {
+            markers[id] = { ...bookmark, id };
+            return;
+        }
+        const [further, other] = this.byProgress(existing, bookmark);
+        markers[id] = { ...this.combine(further, other), id };
+
+        const [site, otherSite] = [this.siteOf(further), this.siteOf(other)];
+        if (site && otherSite && site !== otherSite) {
+            this.add(markers, { ...other, label: `${other.label} (${otherSite})`, isPrimary: false });
+        }
+    }
+
+    /** The further of two markers first, on equal chapters the one used last */
+    private static byProgress(a: Bookmark, b: Bookmark): [Bookmark, Bookmark] {
+        const difference = this.chapterOf(a.current) - this.chapterOf(b.current)
+            || this.timeOf(a.lastUsedAt ?? a.updatedAt) - this.timeOf(b.lastUsedAt ?? b.updatedAt);
+        return difference >= 0 ? [a, b] : [b, a];
+    }
+
+    private static combine(further: Bookmark, other: Bookmark): Bookmark {
+        const position = further.url ? further : other; // link and scroll position belong together
+        return {
+            ...further,
+            url: position.url,
+            scrollPosition: position.scrollPosition,
+            history: this.mergeHistory(further, other),
+            note: Array.from(new Set([further.note, other.note].filter(Boolean))).join('\n'),
+            createdAt: this.earlier(further.createdAt, other.createdAt),
+            updatedAt: this.later(further.updatedAt, other.updatedAt),
+            lastUsedAt: this.later(further.lastUsedAt, other.lastUsedAt),
+            isPrimary: further.isPrimary || other.isPrimary,
+        };
+    }
+
+    /** Both histories in the order they were read, one entry per chapter, ending on the furthest chapter read */
+    private static mergeHistory(a: Bookmark, b: Bookmark): Bookmark['history'] {
+        const byChapter = new Map<number, Bookmark['history'][number]>();
+        for (const entry of [...a.history ?? [], ...b.history ?? []].sort((x, y) => this.timeOf(x.at) - this.timeOf(y.at))) {
+            byChapter.delete(entry.chapter); // so the later read also takes the later place
+            byChapter.set(entry.chapter, entry);
+        }
+        const history = [...byChapter.values()];
+        const last = history.at(-1);
+        if (!last || !history.some(entry => entry.chapter > 0)) return history;
+
+        const furthest = this.readUpTo(a) >= this.readUpTo(b) ? a : b;
+        const chapter = this.readUpTo(furthest);
+        if (last.chapter === chapter) return history;
+
+        const at = this.later(last.at, byChapter.get(chapter)?.at ?? furthest.updatedAt);
+        return [...history.filter(entry => entry.chapter !== chapter), { chapter, at }];
+    }
+
+    /** Like `HermidataModel.GetLatestReadChapter`: the last real chapter in the history, else the marker's chapter */
+    private static readUpTo(bookmark: Bookmark): number {
+        return bookmark.history?.filter(entry => entry.chapter > 0).at(-1)?.chapter ?? this.chapterOf(bookmark.current);
+    }
+
+    /** The site a marker links to, empty without a usable link */
+    private static siteOf(bookmark: Bookmark): string {
+        try {
+            return new URL(bookmark.url).hostname.replace(/^www\./, '');
+        } catch {
+            return '';
+        }
+    }
+
+    private static chapterOf(chapter: number): number {
+        return Number.isFinite(chapter) ? chapter : 0;
+    }
+    private static timeOf(iso: string | undefined): number {
+        return Date.parse(iso ?? '') || 0;
+    }
+    private static later(a: string, b: string): string {
+        return this.timeOf(a) >= this.timeOf(b) ? a : b;
+    }
+    private static earlier(a: string, b: string): string {
+        return this.timeOf(a) <= this.timeOf(b) ? a : b;
     }
 }
