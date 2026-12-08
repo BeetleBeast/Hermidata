@@ -6,14 +6,9 @@ Hermidata is a browser extension for Chromium-based browsers and Firefox. It can
 
 ## Installation
 
-Search for **Hermidata** in your browser's extension store:
+Install Hermidata for Firefox 142 or newer from **[Firefox Add-ons](https://addons.mozilla.org/firefox/addon/hermidata/)**.
 
-- **Chrome, Edge, Brave and other Chromium-based browsers:** Chrome Web Store
-- **Firefox 121 or newer:** Firefox Add-ons
-
-<!-- TODO: turn the two store names into links once the listings are live (also in docs/index.md). -->
-
-To build it yourself instead, see [Development](#development).
+For Chromium-based browsers, build it from source: see [Development](#development).
 
 ---
 
@@ -214,7 +209,7 @@ npm run sync:server  # local WebDAV server for trying sync (needs rclone), see d
 3. Run `npm run package`. The zip in `Zip-Files/` contains `manifest.json`, `LICENSE`, `dist/`, and `assets/icon/`. For a Firefox (AMO) upload, also commit and run `npm run package:source` and upload `Zip-Files/HermidataV<version>-source.zip` as the source code.
 4. Load the extracted zip in Chrome and Firefox and check that it works.
 5. Open a pull request from `Development` into `main` using the release template (`?template=release.md`).
-6. After it merges, upload the zip to the Chrome Web Store and Firefox Add-ons (with the source zip for the latter). The listing texts are in [docs/store-listing.md](docs/store-listing.md).
+6. After it merges, upload the zip and the source zip to Firefox Add-ons. The listing texts are in [docs/store-listing.md](docs/store-listing.md).
 7. Create a GitHub release for the version and attach the zip.
 
 ### Building from source (for store reviewers)

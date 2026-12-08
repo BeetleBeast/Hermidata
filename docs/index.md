@@ -6,12 +6,9 @@ chapter.
 
 ## Install
 
-Search for **Hermidata** in your browser's extension store:
+Install Hermidata for Firefox 142 or newer from **[Firefox Add-ons](https://addons.mozilla.org/firefox/addon/hermidata/)**.
 
-- **Chrome, Edge, Brave and other Chromium-based browsers:** Chrome Web Store
-- **Firefox 121 or newer:** Firefox Add-ons
-
-<!-- TODO: turn the two store names into links once the listings are live (also in README.md). -->
+For Chromium-based browsers, build it from the [source code](https://github.com/BeetleBeast/Hermidata#development).
 
 ## What it does
 
