@@ -1,6 +1,6 @@
 {
   "name": "hermidata",
-  "version": "0.29.2",
+  "version": "0.29.3",
   "description": "Browser extension (Chromium and Firefox) to track reading and watching progress for novels, manga and anime, with RSS chapter alerts, a library, optional library sync and optional Google Sheets sync.",
   "scripts": {
     "dev": "concurrently -n main,content -c blue,green \"vite build --watch --mode development --config vite.config.ts\" \"vite build --watch --mode development --config vite.content.config.ts\"",
