@@ -81,6 +81,98 @@ body {
     border-color: var(--border);
 }
 
+/* delete all data dialog */
+.wipe-dialog {
+    box-sizing: border-box;
+    width: min(460px, calc(100vw - 32px));
+    padding: 24px;
+    border: 1px solid color-mix(in srgb, var(--danger) 38%, var(--border));
+    border-radius: 15px;
+    background-color: var(--surface-raised);
+    color: var(--text);
+}
+
+.wipe-dialog::backdrop {
+    background: rgb(0 0 0 / 0.5);
+}
+
+.wipe-dialog h3 {
+    margin: 0 0 8px;
+    font-size: 1.15rem;
+}
+
+.wipe-dialog-text,
+.wipe-dialog-note {
+    margin: 0 0 10px;
+    color: var(--text-muted);
+    font-size: 0.9rem;
+    line-height: 1.5;
+}
+
+.wipe-dialog-list {
+    margin: 0 0 12px;
+    padding-left: 1.2em;
+    font-size: 0.9rem;
+    line-height: 1.6;
+}
+
+.wipe-dialog-note {
+    margin-bottom: 18px;
+}
+
+.wipe-dialog-confirm {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 20px;
+}
+
+.wipe-dialog-confirm label {
+    font-size: 0.9rem;
+}
+
+.wipe-dialog-confirm input {
+    box-sizing: border-box;
+    max-width: 100%;
+}
+
+.wipe-dialog-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 12px;
+    margin: 0;
+    padding: 0;
+}
+
+.wipe-dialog-actions button {
+    width: auto;
+    min-width: 8rem;
+    margin: 0;
+}
+
+/* only an armed button looks dangerous or reacts to the pointer */
+#wipeDialogConfirm:enabled {
+    background: var(--danger);
+    border-color: var(--danger);
+    color: var(--text-dark);
+}
+
+#wipeDialogConfirm:enabled:hover {
+    background: var(--danger-hover);
+    border-color: var(--danger-hover);
+}
+
+#wipeDialogConfirm:enabled:active {
+    background: var(--danger-active);
+    border-color: var(--danger-active);
+}
+
+#wipeDialogConfirm:disabled:hover {
+    background: var(--surface-disabled-dark);
+    border-color: var(--hr);
+}
+
 /* ============ BUTTONS ============ */
 
 button,
@@ -493,13 +585,15 @@ label {
     line-height: 1.45;
 }
 
-#resetSettingsBtn {
+#resetSettingsBtn,
+#wipeAllDataBtn {
     flex: 0 0 auto;
     color: var(--danger);
     border-color: color-mix(in srgb, var(--danger) 45%, transparent);
 }
 
-#resetSettingsBtn:hover {
+#resetSettingsBtn:hover,
+#wipeAllDataBtn:hover {
     background-color: var(--danger);
     color: var(--text-dark);
     border-color: var(--danger);

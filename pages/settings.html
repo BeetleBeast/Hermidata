@@ -984,14 +984,23 @@
                 </menu>
             </form>
         </dialog>
-        <dialog id="wipeDialog" class="sync-choice-dialog" aria-labelledby="wipeDialogTitle">
+        <dialog id="wipeDialog" class="wipe-dialog" aria-labelledby="wipeDialogTitle" aria-describedby="wipeDialogText">
+            <span class="reset-card-eyebrow">Danger zone</span>
             <h3 id="wipeDialogTitle">Delete all data?</h3>
-            <p>This erases your library, feeds, images and settings from this device and from browser sync, and signs you out of Google. A library stored on a WebDAV server is not touched. This cannot be undone.</p>
-            <label for="wipeDialogConfirmInput">Type <strong>delete</strong> to confirm</label>
-            <input type="text" id="wipeDialogConfirmInput" autocomplete="off" spellcheck="false">
-            <menu class="sync-choice-actions">
+            <p id="wipeDialogText" class="wipe-dialog-text">This permanently erases the following from this device and from your browser's sync storage:</p>
+            <ul class="wipe-dialog-list">
+                <li>Your library entries, feeds and cover images</li>
+                <li>All of your settings</li>
+                <li>Your Google sign-in and any unlocked encryption keys</li>
+            </ul>
+            <p class="wipe-dialog-note">A library stored on a WebDAV server is not touched.</p>
+            <div class="wipe-dialog-confirm">
+                <label for="wipeDialogConfirmInput">Type <strong>delete</strong> to confirm</label>
+                <input type="text" id="wipeDialogConfirmInput" autocomplete="off" spellcheck="false">
+            </div>
+            <menu class="wipe-dialog-actions">
                 <button type="button" id="wipeDialogCancel" class="btn-ghost">Cancel</button>
-                <button type="button" id="wipeDialogConfirm" class="btn-danger" disabled>Delete everything</button>
+                <button type="button" id="wipeDialogConfirm" disabled>Delete everything</button>
             </menu>
         </dialog>
         <dialog id="reset-dialog" class="reset-dialog" popover aria-labelledby="reset-dialog-title">
