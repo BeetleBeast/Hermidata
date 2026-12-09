@@ -233,8 +233,6 @@ See [docs/sync.md](sync.md#encryption-optional) for details.
 Hermidata is not directed at children and doesn't knowingly collect any personal information from anyone,
 children included. Everything it stores stays in your own browser and the services you choose.
 
-<!-- TODO: if a store asks for a minimum age, decide on one (e.g. 13) and state it here. -->
-
 ---
 
 ## 8. Changes to this policy

@@ -1,9 +1,7 @@
 # Hermidata store listing
 
 Ready-to-paste text for the Chrome Web Store and Firefox Add-ons (AMO), plus the review forms and checklists.
-Everything here matches the code as of version 0.29.0. Privacy policy: [privacy-policy.md](privacy-policy.md).
-
-<!-- TODO: put the privacy policy URL (https://hermidata.beetlebeast.eu/privacy-policy.html) in both store dashboards. -->
+Everything here matches the code as of version 0.30.0. Privacy policy: [privacy-policy.md](privacy-policy.md).
 
 ---
 
@@ -99,7 +97,7 @@ One entry per permission in `manifest.json`. Paste the text in quotes into the m
 Notes for you:
 
 - In Chrome, `cookieStoreId` doesn't exist, so `cookies` has no effect there. A Chrome reviewer may ask why it's
-  requested. The justification above says it's for Firefox. <!-- TODO: decide whether to keep `cookies` in the Chrome build or drop it from a Chrome-only manifest. -->
+  requested. The justification above says it's for Firefox.
 - `activeTab` is mostly covered by `tabs` and the all-sites host permission. Reviewers sometimes flag that overlap.
 - `scripting` has no host list of its own. It relies on the all-sites host permission.
 
@@ -125,8 +123,6 @@ Checked with a search of `scripts/`, `pages/` and `public/` for `eval(`, `new Fu
 The data below is **handled** by the extension. None of it is sent to the developer. It only leaves the device for
 features the user turns on, and goes to the service the user chose (their browser account's sync storage, their
 WebDAV server, their Google Sheet, AniList or MangaUpdates).
-
-<!-- TODO: decide how to fill the form. Chrome asks what you "collect". Hermidata never sends data to you, but Chrome counts data handled by the extension, so ticking the categories below is the conservative answer. -->
 
 | Category | Tick? | Why |
 | --- | --- | --- |
@@ -155,7 +151,7 @@ sends nothing to the developer and has no telemetry. What leaves the device goes
 (Firefox Sync, their own WebDAV server, their Google Sheet), or to AniList and MangaUpdates for an optional lookup
 that's off by default.
 
-The other thread owns `manifest.json`. This is the matching note for it:
+`manifest.json` sets it like this:
 
 ```json
 "browser_specific_settings": {
