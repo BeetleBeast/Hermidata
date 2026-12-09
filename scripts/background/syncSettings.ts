@@ -1,5 +1,6 @@
 import type { SyncBackendConfig, SyncSwitchMode } from "../shared/types"
-import { pushLocalChange, recordLocalDelete, refreshSync, replaceUnreadableSync, setSyncEncryption, switchSyncBackend } from "../shared/sync/sync.engine"
+import { pushLocalChange, recordLocalDelete, refreshSync, replaceUnreadableSync, setSyncEncryption, switchSyncBackend, wipeAllData } from "../shared/sync/sync.engine"
+import { handleRefreshRssBadge, rebuildRssCache } from "./rssCache"
 import { assertHeader } from "../shared/sync/libraryCrypto"
 
 type Respond = (response?: unknown) => void;
@@ -41,6 +42,18 @@ export async function handleSetSyncEncryption(header: unknown, replace: boolean,
         if (header !== null) assertHeader(header);
         const published = replace ? await replaceUnreadableSync(header) : await setSyncEncryption(header);
         respond({ success: true, published });
+    } catch (err) {
+        respond({ success: false, error: err instanceof Error ? err.message : String(err) });
+    }
+}
+
+/** From the settings page: erase all extension data on this device and the browser-synced copy. */
+export async function handleWipeAllData(respond: Respond): Promise<void> {
+    try {
+        await wipeAllData();
+        await rebuildRssCache();   // the background still holds the erased library in memory
+        handleRefreshRssBadge();
+        respond({ success: true });
     } catch (err) {
         respond({ success: false, error: err instanceof Error ? err.message : String(err) });
     }

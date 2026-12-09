@@ -391,6 +391,21 @@ export async function dbDeleteImage(id: string): Promise<void> {
 
 
 // ============================================================
+// Wipe
+// ============================================================
+
+/** Empties every store: entries, feeds, images, settings and the migration flags. The database itself stays, so open pages keep working */
+export async function clearAllLibraryData(): Promise<void> {
+    const db = await getDb();
+    const stores = ['hermidata', 'feeds', 'images', 'settings'] as const;
+    const tx = db.transaction(stores, 'readwrite');
+    await Promise.all([
+        ...stores.map(store => tx.objectStore(store).clear()),
+        tx.done,
+    ]);
+}
+
+// ============================================================
 // Settings
 // ============================================================
 

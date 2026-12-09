@@ -26,6 +26,10 @@ export class ImportsAndExports extends Build {
     private readonly bookmarkImportEmptyState = getElement<HTMLParagraphElement>("#bookmarkImportEmptyState");
     private readonly massImportFromBookmarkFolderSaveAllBtn = getElement<HTMLButtonElement>("#massImportFromBookmarkFolder-saveAllBtn");
     private readonly massImportFromBookmarkFolderStatus = getElement<HTMLDivElement>("#massImportFromBookmarkFolderStatus");
+    private readonly wipeDialog = getElement<HTMLDialogElement>("#wipeDialog");
+    private readonly wipeConfirmInput = getElement<HTMLInputElement>("#wipeDialogConfirmInput");
+    private readonly wipeConfirmBtn = getElement<HTMLButtonElement>("#wipeDialogConfirm");
+    private static readonly WIPE_CONFIRM_WORD = "delete";
     private eventsBound = false;
 
     constructor(devMode = false) {
@@ -101,6 +105,11 @@ export class ImportsAndExports extends Build {
         getElement("#importFolderMappingBtn")?.addEventListener("change", (e) => this.importFolderMapping(e));
 
         getElement("#quickBackup")?.addEventListener("click", () => this.quickBackup());
+
+        getElement("#wipeAllDataBtn")?.addEventListener("click", () => this.openWipeDialog());
+        getElement("#wipeDialogCancel")?.addEventListener("click", () => this.wipeDialog?.close());
+        this.wipeConfirmInput?.addEventListener("input", () => this.updateWipeConfirm());
+        this.wipeConfirmBtn?.addEventListener("click", () => this.wipeAllData());
 
         getElement('#exportToMALBtn')?.addEventListener('click', () => this.exportToMAL());
         getElement('#importToMALBtn')?.addEventListener('change', (e) => this.importFromMAL(e));
@@ -377,6 +386,33 @@ export class ImportsAndExports extends Build {
             }
         };
         reader.readAsText(file);
+    }
+    private openWipeDialog() {
+        if (this.wipeConfirmInput) this.wipeConfirmInput.value = "";
+        this.updateWipeConfirm();
+        this.wipeDialog?.showModal();
+    }
+    /** Deleting needs the confirmation word, so a stray click never erases the library */
+    private updateWipeConfirm() {
+        if (!this.wipeConfirmBtn) return;
+        this.wipeConfirmBtn.disabled = this.wipeConfirmInput?.value.trim().toLowerCase() !== ImportsAndExports.WIPE_CONFIRM_WORD;
+    }
+    /** The background erases everything, since it owns the sync engine that would otherwise publish or restore the library again */
+    private async wipeAllData() {
+        if (!this.wipeConfirmBtn) return;
+        this.wipeConfirmBtn.disabled = true;
+        try {
+            const res = await ext.runtime.sendMessage({ type: "WIPE_ALL_DATA" }) as { success?: boolean; error?: string } | undefined;
+            if (!res?.success) throw new Error(res?.error ?? "the background script did not answer");
+            this.wipeDialog?.close();
+            location.reload();   // every section still shows the erased values
+        } catch (error) {
+            this.updateWipeConfirm();
+            new ErrorMessage("Could not delete all data.", undefined, {
+                consoleLevel: "error",
+                details: ["Deleting all data failed", error]
+            }).sendMessage();
+        }
     }
     private async quickBackup() {
         try {

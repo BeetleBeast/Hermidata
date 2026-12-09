@@ -39,7 +39,7 @@ MARKERS FOR EVERY READ-THROUGH
 LIBRARY AND READING LIST
 • Search, filter, sort, tag and merge entries. Add alternative titles, genres, ratings and covers.
 • The Reading List shows titles with unread chapters, grouped by what's new today and your backlog. Pin titles, set priorities and dismiss titles until their next release.
-• Import your existing bookmarks. Export and import backups.
+• Import your existing bookmarks. Export and import backups, or delete all your data from Settings.
 
 NEW CHAPTERS FROM RSS
 • Subscribe to a site's RSS feed and link it to a title.

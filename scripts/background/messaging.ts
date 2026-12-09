@@ -8,7 +8,7 @@ import { handleStartPickingFlow } from "./picking"
 import { ready, whenReady } from "./ready"
 import { showNotice } from "./notify"
 import { handleVerifySheet } from "./sheets"
-import { handleRefreshSync, handleSetSyncBackend, handleSetSyncEncryption, handleSyncLocalChange, handleSyncRecordDelete } from "./syncSettings"
+import { handleRefreshSync, handleSetSyncBackend, handleSetSyncEncryption, handleSyncLocalChange, handleSyncRecordDelete, handleWipeAllData } from "./syncSettings"
 import { countBackfill, startBackfill, stopBackfill } from "./altTitleBackfill"
 
 
@@ -35,6 +35,7 @@ const routes: Record<string, Route> = {
     SYNC_REFRESH: { run: () => handleRefreshSync(), respondsAsync: false },
     SYNC_LOCAL_CHANGE: { run: () => handleSyncLocalChange(), respondsAsync: false },
     SYNC_RECORD_DELETE: { run: (m) => handleSyncRecordDelete(m.id), respondsAsync: false },
+    WIPE_ALL_DATA: { run: (_, r) => handleWipeAllData(r), respondsAsync: true },
     VERIFY_SHEET: { run: (m, r) => handleVerifySheet(m.url, m.sheetName, r), respondsAsync: true },
     SYNC_SET_ENCRYPTION: { run: (m, r) => handleSetSyncEncryption(m.header ?? null, m.replace === true, r), respondsAsync: true },
     BOOKMARK_RENAME_COUNT: { run: async (m, r) => r(await countBookmarkRenames(m.format)), respondsAsync: true },

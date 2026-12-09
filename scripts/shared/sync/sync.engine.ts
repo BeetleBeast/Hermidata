@@ -4,7 +4,7 @@ import { ext } from "../utils/BrowserCompat";
 import { logConsoleError, WarningMessage } from "../utils/ErrorMessage";
 import { isNewerItem } from "../utils/Unread";
 
-import { readAllHermidata, putHermidata, deleteHermidata, isHermidataLatestVersion, getSettings } from '../db/db';
+import { readAllHermidata, putHermidata, deleteHermidata, isHermidataLatestVersion, getSettings, clearAllLibraryData } from '../db/db';
 import { resolveTombstoneTtlDays } from '../utils/SettingsValues';
 import { BrowserSyncBackend } from './BrowserSyncBackend';
 import { LocalBackend } from './LocalBackend';
@@ -13,7 +13,7 @@ import { ConflictError } from '../utils/dedicatedErrors';
 import { headerRev, isEnvelope, openSnapshot, readEnvelopeHeader, sealSnapshot } from './libraryCrypto';
 import { IdbKeyStore } from './keyStore';
 import {
-    createBackend, resolveSyncConfig, saveSyncConfig, SYNC_ADOPT_KEY, SYNC_SEAL_HEADER_KEY, SYNC_SEAL_PENDING_KEY, SYNC_STATUS_KEY, validateWebDavUrl,
+    createBackend, DEFAULT_SYNC_CONFIG, resolveSyncConfig, saveSyncConfig, SYNC_ADOPT_KEY, SYNC_SEAL_HEADER_KEY, SYNC_SEAL_PENDING_KEY, SYNC_STATUS_KEY, validateWebDavUrl,
 } from './syncConfig';
 import { backgroundAlarms } from './syncAlarms';
 import { POLL_ALARM } from './WebDavBackend';
@@ -828,6 +828,8 @@ function notifySyncLocked(): void {
 }
 
 
+const keyStore = new IdbKeyStore();
+
 const sync = new HermidataSync({
     getAll: async () => Object.values(await readAllHermidata()),
     put: h => putHermidata(h, false),          // false = don't re-sync
@@ -843,7 +845,7 @@ const sync = new HermidataSync({
     onTooBig: kb => notifySyncTooBig(kbCounter(kb)),
     onNearlyFull: kb => notifySyncNearlyFull(kbCounter(kb)),
     onError: (msg, err) => logConsoleError(msg, err),
-    keyStore: new IdbKeyStore(),
+    keyStore,
     onLocked: () => notifySyncLocked(),
 });
 
@@ -893,4 +895,31 @@ export async function switchSyncBackend(config: SyncBackendConfig, mode: SyncSwi
     await sync.switchBackend(createBackend(config, backendEnv()), {
         persist: () => saveSyncConfig(ext.storage.local, config, config.kind === 'local' ? 'merge' : mode),
     });
+}
+
+/**
+ * Erases everything this extension holds: the library, its images and feeds, the settings, the browser-synced copy,
+ * the unlocked keys and every device-local flag. The device ends up as a fresh install, local only.
+ * A WebDAV copy is the user's own server and is left alone. Background only. Rejects when something could not be erased.
+ */
+export async function wipeAllData(): Promise<void> {
+    void backgroundAlarms()?.clear(POLL_ALARM);
+    let failure: unknown;
+    // inside the engine's queue and after the old backend is stopped, so nothing is pushed or pulled while it is erased
+    await sync.switchBackend(createBackend(DEFAULT_SYNC_CONFIG, backendEnv()), {
+        persist: async () => {
+            try {
+                await ext.storage.sync.clear();
+                await ext.storage.local.clear();
+                await clearAllLibraryData();
+                await keyStore.clear();
+                _deviceId = null;
+                await saveSyncConfig(ext.storage.local, DEFAULT_SYNC_CONFIG);
+            } catch (error) {
+                failure = error;
+                throw error;
+            }
+        },
+    });
+    if (failure) throw failure;
 }
