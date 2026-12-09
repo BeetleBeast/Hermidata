@@ -34,6 +34,10 @@ export class BuildRSSController {
         this.footer = new Footer(this.hermidata, this.allHermidata);
     }
 
+    public forgetSettings(): void {
+        this.feedItem.forgetSettings();
+    }
+
     public async makeSubscribeBtn(): Promise<void> {
         return this.subscriber.makeSubscribeBtn();
     }

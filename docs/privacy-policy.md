@@ -188,7 +188,7 @@ See [docs/sync.md](sync.md#encryption-optional) for details.
 | `identity` | Signing in to Google, only for Google Sheets saving |
 | `storage` | Your settings, sync choice and sign-in details (see [section 1](#1-what-hermidata-stores-and-where)) |
 | `notifications` | New-chapter notifications (if you turn them on) and sync warnings |
-| `cookies` | Firefox only: opening a saved page in the same container you're in. No cookies are read |
+| `cookies` | Firefox only: opening a saved page in the same container you're in, and keeping Hermidata's own pages out of containers. No cookies are read |
 | `alarms` | Scheduling feed checks and sync in the background |
 | `declarativeNetRequestWithHostAccess` | Removing the extension `Origin` header from its own MangaUpdates requests (see [section 2.6](#26-title-lookups-anilist-and-mangaupdates-only-if-you-turn-them-on)) |
 | Access to all websites | Detecting feeds on the page you're on, downloading the feeds you follow, cover images, your WebDAV server |
@@ -201,13 +201,13 @@ See [docs/sync.md](sync.md#encryption-optional) for details.
 **On this device**
 
 - **One entry:** delete it in the Library.
-- **Everything:** remove the extension. The browser then deletes its IndexedDB data and `storage.local`, including
-  the WebDAV password and the Google token.
+- **Everything:** use **Delete all data** under **Settings → Import & Export** (you confirm by typing `delete`).
+  It erases your entries, feeds, images and settings, the WebDAV password, the Google token and any unlocked
+  encryption keys from this device, and the copy in your browser's sync storage. The device is then set to
+  **This device only**. Removing the extension also makes the browser delete its IndexedDB data and `storage.local`.
 - Before deleting, you can export a backup under **Settings → Import & Export**.
 - **Reset section** in Settings puts that section's settings back to their defaults. It doesn't delete library
   entries.
-
-<!-- TODO: Hermidata has no "delete all my data" button. Decide whether to add one, or keep "remove the extension" as the way to delete everything. -->
 
 **Google**
 
@@ -218,12 +218,11 @@ See [docs/sync.md](sync.md#encryption-optional) for details.
 
 **Synced copies**
 
-- **WebDAV:** delete the sync file on your server. Then switch the device to **This device only** so it doesn't
-  upload the file again.
-- **Browser sync:** Hermidata has no button that clears its data from your browser account's sync storage.
-  Switching to another sync option doesn't delete the copy in browser sync either, so other devices that still use
-  it keep working.
-  <!-- TODO: say how to clear it: e.g. Chrome's "Clear data" in Google sync settings / Google Dashboard, Firefox account settings. Not verified in code, and Chrome's behaviour for storage.sync on uninstall is not verified either. -->
+- **WebDAV:** **Delete all data** doesn't touch your server. Delete the sync file there yourself. Then make sure
+  the device is set to **This device only** (**Delete all data** does this) so it doesn't upload the file again.
+- **Browser sync:** **Delete all data** also clears Hermidata's data from your browser account's sync storage. Other
+  devices that still use browser sync can publish their own copy there again, so use it on each device. Switching
+  to another sync option on its own doesn't delete the copy in browser sync.
 - **Encrypted synced copy:** without the passphrase or a recovery key, nobody can read it. **Replace the synced
   copy** in the Encryption settings overwrites it with this device's library under a new passphrase.
 
@@ -233,8 +232,6 @@ See [docs/sync.md](sync.md#encryption-optional) for details.
 
 Hermidata is not directed at children and doesn't knowingly collect any personal information from anyone,
 children included. Everything it stores stays in your own browser and the services you choose.
-
-<!-- TODO: if a store asks for a minimum age, decide on one (e.g. 13) and state it here. -->
 
 ---
 

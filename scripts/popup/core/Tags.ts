@@ -77,6 +77,20 @@ export class TagsSystem {
         this.bindEvents();
     }
 
+    /** Shows exactly these tags, replacing the ones there */
+    public replaceTags(tags: string[], tagColoring: Settings['TagManagement']['tagColoring']): void {
+        getElement<HTMLDivElement>('#tag-pill-container')?.replaceChildren();
+        this._tags.clear();
+        this.populateTagPills(tags, tagColoring);
+    }
+
+    /** Colours changed elsewhere: repaint the pills ( a tag not saved yet keeps the colour it was given ) */
+    public recolor(tagColoring: Settings['TagManagement']['tagColoring']): void {
+        this.AllTagsWithColors = tagColoring;
+        const changed = [...this._tags].some(([tag, colour]) => tagColoring[tag] && tagColoring[tag] !== colour);
+        if (changed) this.replaceTags(this.tags, { ...Object.fromEntries(this._tags), ...tagColoring });
+    }
+
     public populateTagPills(tags: string[], tagColoring: Settings['TagManagement']['tagColoring']): void {
         const container = getElement<HTMLDivElement>('#tag-pill-container');
         if (!container) return;

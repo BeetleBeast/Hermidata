@@ -22,11 +22,16 @@ import { getCurrentTabInfo } from "../core/currentTab";
 import { PartialSaveError } from "../../shared/utils/dedicatedErrors";
 import { shortcutEventListener } from "../core/shortcuts";
 import { initTheme } from "../../shared/utils/Theme";
-import { setClassicLoading } from "../frontend/classicLoading";
+import { revealClassic, setClassicLoading } from "../frontend/classicLoading";
 import { setSubscribableHint } from "../frontend/subscribableHint";
+import { hasOpenOverlay, onDataChanged } from "../../shared/db/changes";
+import { getHermidataViaKey, resolveIdRedirect } from "../../shared/db/Storage";
+import { isSameValue, mergeExternalChange, showOptions } from "../core/externalChange";
 
 void initTheme();
 setClassicLoading(true);
+// known without loading anything, so it is right from the first frame
+setElement<HTMLSpanElement>(".version", el => el.textContent = ext.runtime.getManifest().version);
 
 const stateConfig = {
     new: {
@@ -120,8 +125,7 @@ class HermidataController {
     public async init(): Promise<void> {
         const settings = await db.getSettings();
 
-        this.populateUI(settings);
-        setClassicLoading(false);
+        await revealClassic(() => this.populateUI(settings));
 
         this.bindEvents();
 
@@ -135,9 +139,84 @@ class HermidataController {
 
         this.service = new HermidataService(settings);
 
-        // log a table of all potential duplicates
-        // set it up in the background
-        setTimeout(() => this.checkForDuplicates(), 0);
+        this.watchForChanges(settings);
+
+        // log a table of all potential duplicates, in development builds only: release builds drop the table,
+        // and comparing every item with every other one froze the popup for about a second on a large library
+        if (import.meta.env.DEV) setTimeout(() => this.checkForDuplicates(), 0);
+    }
+    /** Shows what the background, sync or another tab saved while the popup is open */
+    private watchForChanges(settings: Settings): void {
+        onDataChanged(async changed => {
+            if (changed.has('settings')) await this.applySettings(settings);
+            await this.refreshClassic(settings);
+            await this.RSS?.refresh();
+            await this.showSubscribableHint();
+        }, {
+            stores: ['hermidata', 'feeds', 'images', 'settings'],
+            isBusy: () => this.isSaving || this.RSS?.isOpening === true || hasOpenOverlay()
+                || document.querySelector('.custom-context-menu') !== null,
+        });
+    }
+    /** Save targets, dropdown options and tag colours changed elsewhere */
+    private async applySettings(settings: Settings): Promise<void> {
+        Object.assign(settings, await db.getSettings()); // in place: the save service holds this same object
+        const { TYPE_OPTIONS, STATUS_OPTIONS, NOVEL_STATUS_OPTIONS } = settings.ContentTypesAndStatuses;
+        const lists = [['#Type', TYPE_OPTIONS], ['#Type_HDRss', TYPE_OPTIONS], ['#status', STATUS_OPTIONS], ['#NovelStatus', NOVEL_STATUS_OPTIONS]] as const;
+        for (const [selector, options] of lists) setElement<HTMLSelectElement>(selector, select => showOptions(select, options));
+        this.tagsSystem.recolor(settings.TagManagement.tagColoring);
+    }
+    /** Updates the saved item behind the form; a field the user or the tab filled in differently is left alone */
+    private async refreshClassic(settings: Settings): Promise<void> {
+        const base = this.pastHermidata;
+        if (!base) return;
+
+        const movedTo = await resolveIdRedirect(base.id);
+        const fresh = await getHermidataViaKey(movedTo ?? base.id);
+        if (!fresh) return this.forgetDeletedItem();
+        if (isSameValue(fresh, base)) return;
+
+        const before = structuredClone(this.hermidata.toJSON());
+        const merged = new HermidataModel(mergeExternalChange(before, base, fresh));
+        this.past.choose(fresh);
+        await this.past.init();
+        Object.assign(this.hermidata, merged); // in place: the marker menus hold this same object
+
+        const old = new HermidataModel(before);
+        this.updateIfUntouched('#title', old.title, merged.title);
+        this.updateIfUntouched('#title_HDRss', old.title, merged.title);
+        this.updateIfUntouched('#Type', old.novelType, merged.novelType);
+        this.updateIfUntouched('#Type_HDRss', old.novelType, merged.novelType);
+        this.updateIfUntouched('#status', old.GetReadStatus(), merged.GetReadStatus());
+        this.updateIfUntouched('#NovelStatus', old.meta.novelStatus, merged.meta.novelStatus);
+        this.updateIfUntouched('#notes', old.meta.notes, merged.meta.notes);
+        // untouched when the pills are still the ones that were put there
+        if (isSameValue(this.tagsSystem.tags, old.meta.tags) && !isSameValue(old.meta.tags, merged.meta.tags)) {
+            this.tagsSystem.replaceTags(merged.meta.tags, settings.TagManagement.tagColoring);
+        }
+
+        setElement<HTMLInputElement>('#previousChapter', el => el.textContent = String(this.hermidata.GetLatestReadChapter()));
+        this.updateSeparateProminence();
+        this.showItemState();
+    }
+    /** Deleted elsewhere: the form now describes a new item, so a save adds it instead of updating one that is gone */
+    private forgetDeletedItem(): void {
+        this.past.forget();
+        this.showItemState();
+        new WarningMessage('This item was deleted elsewhere. Saving adds it again as a new item.').sendMessage();
+    }
+    private updateIfUntouched(selector: string, before: string | undefined, after: string | undefined): void {
+        setElement<HTMLInputElement>(selector, el => {
+            if (el.value === before && after !== undefined) el.value = after;
+        });
+    }
+    /** New, linked to a feed or not */
+    private showItemState(): void {
+        const state = stateConfig[this.getState()];
+        setElement<HTMLHeadingElement>('#isNewHermidata', el => el.textContent = state.text);
+        setElement<HTMLTitleElement>('.RSSLinkState-title', el => el.textContent = state.tooltip);
+        setElement('.RSSLinkState-svg', el => el.setAttribute('aria-label', state.tooltip));
+        setElement<SVGPolygonElement>('.RSSLinkState-polygon', el => el.style.fill = state.color);
     }
     /** Hints on the RSS button that this page can be subscribed to, so RSS mode need not be opened to find out */
     public async showSubscribableHint(): Promise<void> {
@@ -247,13 +326,7 @@ class HermidataController {
 
         this.updateSeparateProminence();
 
-        const state = stateConfig[this.getState()];
-        setElement<HTMLHeadingElement>('#isNewHermidata', el => el.textContent = state.text);
-        setElement<HTMLTitleElement>('.RSSLinkState-title', el => el.textContent = state.tooltip);
-        setElement('.RSSLinkState-svg', el => el.setAttribute('aria-label', state.tooltip));
-        setElement<SVGPolygonElement>('.RSSLinkState-polygon', el => el.style.fill = state.color);
-        
-        setElement<HTMLSpanElement>(".version", el => el.textContent = ext.runtime.getManifest().version);
+        this.showItemState();
 
         // HDR RSS
         setElement<HTMLInputElement>("#title_HDRss", el => el.value = this.hermidata.title);

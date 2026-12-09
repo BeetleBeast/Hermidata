@@ -30,8 +30,8 @@ export abstract class Sort extends LibraryBuilder {
         this.countYearBuckets();
     }
 
-    public override setData(AllHermidata: Record<string, Hermidata>): void {
-        super.setData(AllHermidata);
+    public override setData(AllHermidata: Record<string, Hermidata>, settings?: Settings): void {
+        super.setData(AllHermidata, settings);
         this.countYearBuckets();
     }
 

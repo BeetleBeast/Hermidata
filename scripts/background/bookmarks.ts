@@ -1,9 +1,8 @@
 import { debugLog } from "../shared/utils/Log";
 import { browserApi, ext } from "../shared/utils/BrowserCompat";
-import type { FuzzyMatchResult, InputArraySheetType, ReadStatusChanged, ShouldReplaceOrBlockReturn, ShouldReplaceReturn } from "../shared/types/index";
+import type { InputArraySheetType, ReadStatusChanged, ShouldReplaceOrBlockReturn, ShouldReplaceReturn } from "../shared/types/index";
 import { getAllHermidata, getSettings } from "../shared/db/Storage";
-import { hasRelatedBookmarkCached } from "./fuzzy";
-import { currentBookmark, setState } from "./state";
+import { getPageTracking } from "./fuzzy";
 import { updateIcon } from "./tabs";
 import { getTitleAndChapterFromUrl, isWebBookmark, TrimTitle } from "../shared/utils/StringOutput";
 import { FolderMapping } from "../settings/build/FolderMapping";
@@ -94,7 +93,6 @@ async function addBookmark(hermidata: HermidataModel) {
         title: bookmarkTitle,
         url: hermidata.GetUrl()
     });
-    updateCurrentBookmarkAndIcon(hermidata.getBookmark().color);
 }
 async function replaceBookmark(hermidata: HermidataModel, decision: ShouldReplaceReturn) {
     const { replacedURL: OldURL, replaceID: OldID } = decision;
@@ -124,7 +122,6 @@ async function replaceBookmark(hermidata: HermidataModel, decision: ShouldReplac
         console.warn("Old bookmark not found, adding new one.");
         await addBookmark(hermidata);
     }
-    updateCurrentBookmarkAndIcon(hermidata.getBookmark().color);
 }
 
 
@@ -296,75 +293,19 @@ async function getCompleteTab(tab: chrome.tabs.Tab): Promise<chrome.tabs.Tab | n
     return tab.id ? ext.tabs.get(tab.id) : null;
 }
 
-export async function updateCurrentBookmarkAndIcon(colour: string | null = null, Url: string | null = null) {
+/** Redraws the toolbar icon of the active tab to show how far its page is tracked */
+export async function updateCurrentBookmarkAndIcon() {
     const requestId = ++currentRequestId;
     const isStale = () => requestId !== currentRequestId;
 
-    // get current tab
     const tab = await getCurrentTab();
-
-    // early exit as no tab or url specified can't be bookmarked
-    if (!tab && !Url) return;
-
-    // initialize currentBookmark
-    const searchUrl = Url ?? tab?.url;
-    // get complete tab
     const completeTab = tab ? await getCompleteTab(tab) : null;
-    // get fuzzy promise ( slower than searchValidBookmarks and so is not awaited here)
-    const fuzzyPromise = completeTab ? hasRelatedBookmarkCached(completeTab) : null;
+    if (!completeTab?.id) return;
 
-    // get hermidata colour
-    colour ??= await getHermidataColour(searchUrl);
-    if (!colour) {
-        // Not linked to a Hermidata: clear state, then redraw the un-tinted icon
-        setState.currentBookmark(null);
-        if (tab) await updateIcon(null, undefined, tab);
-        return;
-    }
-
-    // get valid bookmark
-    const validBookmarks = await searchValidBookmarks(searchUrl);
+    const tracking = await getPageTracking(completeTab);
     if (isStale()) return;
 
-    const bestMatch = validBookmarks.at(0);
-
-    setState.currentBookmark(bestMatch ?? null);
-    updateIcon(bestMatch?.url ?? null, colour, bestMatch ? undefined : tab);
-
-    // update with slower fuzzy promise if best current Bookmark not found
-    if ((!currentBookmark && fuzzyPromise)) await updateInvalidBookmark(fuzzyPromise, searchUrl, colour);
-}
-async function updateInvalidBookmark(fuzzyPromise: Promise<FuzzyMatchResult>, searchUrl: string | undefined, colour: string) {
-    // get fuzzy bookmark & hermidata | slower
-    const fuzzy = await fuzzyPromise;
-
-    if (fuzzy.type === 'none' || !fuzzy.sameChapter || !fuzzy.match) return;
-    
-    const validEntryBookmark = (await searchValidBookmarks(fuzzy.match.fuzzySearchUrl)).at(0) ?? null;
-
-    setState.currentBookmark(validEntryBookmark);
-    updateIcon(fuzzy.match.currentUrl ?? searchUrl, colour);
-}
-
-
-async function getHermidataFromUrl(url?: string): Promise<HermidataModel | null> {
-    if (!url) return null;
-
-    const allHermidata = Object.values(await getAllHermidata());
-
-    const hermidata = allHermidata.find(h => h.chapter?.bookmarks?.[h.chapter.bookmarkInUse]?.url === url) ?? null;
-
-    if (!hermidata) return null;
-
-    return new HermidataModel(hermidata);
-}
-async function getHermidataColour(url?: string): Promise<string | null> {
-    const hermidata = await getHermidataFromUrl(url);
-
-    if (!hermidata) return null;
-    const bookmark = hermidata.getBookmark();
-
-    return bookmark.color;
+    await updateIcon(completeTab.id, tracking);
 }
 
 // Main entry point

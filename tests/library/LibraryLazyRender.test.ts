@@ -85,3 +85,67 @@ describe('library page draws its entries without waiting on the covers', () => {
         expect(oldCovers[0].src).toBe('');
     });
 });
+
+describe('library page rebuilt after a change elsewhere', () => {
+    beforeEach(() => vi.clearAllMocks());
+
+    const checkboxOf = (entry: FakeElement) => entry.children.at(-1)!.children[0].children[0] as FakeElement & { checked: boolean };
+
+    it('keeps the ticked entries ticked', () => {
+        const { page, container } = drawLibrary();
+        checkboxOf(container.children[3]).checked = true;
+
+        page.reload();
+
+        expect(container.children.map(entry => checkboxOf(entry).checked)).toEqual(Object.keys(library).map((_, i) => i === 3));
+    });
+
+    it('clears the ticks when asked to, as after a merge', () => {
+        const { page, container } = drawLibrary();
+        checkboxOf(container.children[3]).checked = true;
+
+        page.reload({ keepTicks: false });
+
+        expect(container.children.some(entry => checkboxOf(entry).checked)).toBe(false);
+    });
+
+    it('shows a loaded cover again right away, without reading the image again', async () => {
+        const { page, container, observer } = drawLibrary();
+        const [first] = coversOf(container);
+        observer.scrollTo([first]);
+        await coversLoaded();
+
+        page.reload();
+        const [again] = coversOf(container);
+
+        expect(again).not.toBe(first);
+        expect(again.src).toBe(first.src);
+        expect(observer.observed).not.toContain(again);
+        expect(getImage).toHaveBeenCalledTimes(1);
+    });
+
+    it('loads a cover again once the stored images changed', async () => {
+        const { page, container, observer } = drawLibrary();
+        observer.scrollTo([coversOf(container)[0]]);
+        await coversLoaded();
+
+        page.forgetCovers();
+        page.reload();
+        const [again] = coversOf(container);
+
+        expect(again.src).toBe('');
+        expect(observer.observed).toContain(again);
+    });
+
+    it('loads a cover again once its entry points at another image', async () => {
+        const { page, container, observer } = drawLibrary();
+        observer.scrollTo([coversOf(container)[0]]);
+        await coversLoaded();
+
+        const [id, entry] = Object.entries(library)[0];
+        page.setData({ ...library, [id]: { ...entry, meta: { ...entry.meta, image: { kind: 'url', url: 'https://example.com/new.jpg' } } } });
+        page.reload();
+
+        expect(observer.observed).toContain(coversOf(container)[0]);
+    });
+});

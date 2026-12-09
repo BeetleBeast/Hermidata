@@ -48,10 +48,12 @@ async function resolveCover(model: HermidataModel): Promise<string | null> {
 }
 
 function showCover(cover: HTMLElement, model: HermidataModel, onLoad?: (url: string) => void): void {
-    let load = coverLoads.get(model.id);
+    // with what the cover is made from, so an entry pointing at another image loads that one
+    const key = JSON.stringify([model.id, model.meta.image, model.GetLatestRssFeed()?.image]);
+    let load = coverLoads.get(key);
     if (!load) {
         load = resolveCover(model).catch(() => null);
-        coverLoads.set(model.id, load);
+        coverLoads.set(key, load);
     }
     void load.then(url => {
         if (!url) return;

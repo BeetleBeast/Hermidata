@@ -4,6 +4,12 @@
 
 Hermidata is a browser extension for Chromium-based browsers and Firefox. It can detect a title and chapter from the current page, then save the entry to a local IndexedDB library. Entries can have multiple markers: named progress snapshots that let you track separate reading progress of the same title. Google Sheets sync is optional.
 
+## Installation
+
+Install Hermidata for Firefox 142 or newer from **[Firefox Add-ons](https://addons.mozilla.org/firefox/addon/hermidata/)**.
+
+For Chromium-based browsers, build it from source: see [Development](#development).
+
 ---
 
 ## Features
@@ -80,7 +86,12 @@ See **[docs/sync.md](docs/sync.md)** for server setup (including a one-line loca
 
 - Write entries to a linked Google Spreadsheet using the Sheets API
 - Append or replace rows according to the duplicate-handling settings
-- Requires Google OAuth setup and a spreadsheet URL in Settings (see setup below)
+- Off by default. To use it, create a Google Spreadsheet, paste its URL in **Settings → Account & Connection**, and sign in with Google when asked
+- Rows are written from row 2 of the sheet named in Settings (`Sheet1` by default), with this column layout:
+
+| Column A | Column B | Column C | Column D | Column E | Column F | Column G | Column H |
+| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Title | Type | Chapter | URL | Status | Date | Tags | Notes |
 
 ### Settings
 
@@ -90,7 +101,7 @@ See **[docs/sync.md](docs/sync.md)** for server setup (including a one-line loca
 - Map content types and reading statuses to browser bookmark folders
 - Choose whether saves go to the local library, browser bookmarks, and/or Google Sheets
 - Configure context-menu behavior, keyboard shortcuts, notifications, and RSS auto-subscription
-- Import and export settings, and import entries from browser bookmarks
+- Import and export settings, import entries from browser bookmarks, and delete all data with one button
 - Toggle light mode and manage Google account authentication
 - Choose where this device syncs its library (browser sync, a WebDAV server, or this device only)
 
@@ -107,118 +118,6 @@ See **[docs/sync.md](docs/sync.md)** for server setup (including a one-line loca
 To track a new read-through of an existing entry, open the entry and add a new marker with a distinct label. Each marker maintains its own chapter history independently.
 
 For RSS, open a title's page in the RSS viewer and use **Subscribe** to link a feed to a tracked entry. Feed checks run every hour by default; change the interval in the extension behavior settings. Depending on your notification setting, new chapters show a count on the toolbar icon (badge only), or also a browser notification (short or detailed). Opening an item from the notifications list clears it.
-
----
-
-## Installation
-
-You can install a packaged release manually without installing build tools. Download and extract the release ZIP, and keep its files together. The extension folder must contain `manifest.json` and the files referenced by it, including the built `dist/` files and `assets/`.
-
-### Chromium-based browsers (Chrome, Edge, Brave)
-
-1. Go to the [Releases](https://github.com/BeetleBeast/Hermidata/releases) page of this repository.
-2. Download the latest `.zip` package from the assets, it contains:
-   - `manifest.json`
-   - `dist/` folder
-   - `assets/` folder
-   - `README.md`
-3. Extract the `.zip` to a folder on your computer. Do not move or delete files inside the extracted extension folder.
-4. Open your browser and navigate to the extensions page:
-   - **Chrome**: `chrome://extensions`
-   - **Edge**: `edge://extensions`
-   - **Brave**: `brave://extensions`
-5. Enable **Developer mode** (toggle in the top-right corner).
-6. Click **Load unpacked** and select the extracted folder containing `manifest.json`.
-
-The extension is now installed and ready to use.
-
-### Firefox-based browsers
-
-Firefox requires a different approach depending on how long you need the extension installed.
-
-**Temporary install** (lost on restart):
-
-1. Download and extract the release `.zip` package as described above.
-2. Navigate to `about:debugging` in Firefox.
-3. Click **This Firefox** in the left sidebar.
-4. Click **Load Temporary Add-on…** and select the `manifest.json` file inside the extracted folder.
-
-> The extension will be active until you close or restart Firefox.
-
-**Permanent install via policies** (no signing or store required):
-
-1. Download and extract the release `.zip` package to a permanent location on your computer (don't move it afterwards).
-2. Find your browser's installation folder:
-   - **Windows**: `C:\Program Files\YourBrowserName\`
-   - **Linux**: `/opt/your-browser/`
-   - **macOS**: `/Applications/YourBrowser.app/Contents/Resources/`
-3. Inside that folder, create a `distribution/` folder if it doesn't exist yet.
-4. Inside `distribution/`, create a file named `policies.json` with the following content, replacing the example path with the actual location of your extracted extension. Use forward slashes `/` even on Windows, and make sure the path starts with `file:///`.
-
-   ```json
-   {
-     "policies": {
-       "Extensions": {
-         "Install": [
-           "file:///C:/Users/your-permanent/location/Hermidata.zip"
-         ]
-       }
-     }
-   }
-   ```
-
-5. The extension will now load automatically on every start-up after a restart of your browser.
-
-> This method works with any Firefox-based browser that supports the Enterprise Policy Engine. No signing or publishing is required.
-
-The extension is now installed and ready to use.
-
-## Installation (Developer)
-
-### 1. Clone and build
-
-```bash
-git clone https://github.com/BeetleBeast/Hermidata.git
-cd hermidata
-npm install
-npm run build
-```
-
-The build writes generated files to `dist/`. The root `manifest.json` refers to those files, so load the project root folder (the folder containing `manifest.json`) as an unpacked extension.
-
-### 2. Load the extension
-
-#### **Chrome / Edge / Opera**
-
-1. Go to `chrome://extensions` (or the equivalent extensions page in Edge or Opera).
-2. Enable **Developer Mode**.
-3. Click **Load unpacked** and select the cloned project root folder.
-
-#### **Firefox**
-
-1. Go to `about:debugging`.
-2. Click **This Firefox** → **Load Temporary Add-on**.
-3. Select the root `manifest.json` file in the cloned project.
-
-### 3. Set up Google OAuth
-
-1. Go to [Google Cloud Console → Credentials](https://console.cloud.google.com/apis/credentials)
-2. Create an **OAuth 2.0 Client ID** (type: Web application)
-3. Add the redirect URI for your extension:
-   - Chrome: `https://<your-extension-id>.chromiumapp.org/`
-   - Firefox: `https://<your-extension-id>.extensions.allizom.org/`
-4. Enable the **Google Sheets API** in your project
-5. Configure the OAuth client ID in `manifest.json` under `oauth2.client_id` for your development setup.
-
-### 4. Configure a Google Sheet
-
-1. Create a new Google Spreadsheet
-2. Open extension Settings and paste the spreadsheet URL
-3. The extension uses `Sheet1!A2` onward with the following column layout:
-
-| Colum A | Colum B | Colum C | Colum D | Colum E | Colum F | Colum G | Colum H |
-| :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| Title | Type | Chapter | URL | Status | Date | Tags | Notes |
 
 ---
 
@@ -251,7 +150,7 @@ dist/        Generated build output (created by `npm run build`)
 | `bookmarks` | Create and manage browser bookmarks |
 | `tabs` | Read current tab URL and title |
 | `activeTab` | Access the active tab when you open Hermidata, even if you have restricted the extension's site access |
-| `cookies` | Read Firefox's cookie-store ID to open links in the same container in a new tab |
+| `cookies` | Read Firefox's cookie-store ID to open links in the same container in a new tab, and to keep Hermidata's own pages out of containers |
 | `storage` | Persist settings and cache |
 | `identity` | Google OAuth authentication (Sheets sync only) |
 | `contextMenus` | Right-click save option |
@@ -264,6 +163,31 @@ dist/        Generated build output (created by `npm run build`)
 ---
 
 ## Development
+
+### Running from source
+
+```bash
+git clone https://github.com/BeetleBeast/Hermidata.git
+cd Hermidata
+npm install
+npm run build
+```
+
+The build writes generated files to `dist/`, and the root `manifest.json` refers to those files. Load the project root folder as an unpacked extension (Chromium) or a temporary add-on (Firefox).
+
+### Google OAuth for your own build
+
+Only needed to work on Google Sheets sync with a build whose redirect URL is not registered for the bundled OAuth client.
+
+1. Go to [Google Cloud Console → Credentials](https://console.cloud.google.com/apis/credentials)
+2. Create an **OAuth 2.0 Client ID** (type: Web application)
+3. Add the redirect URI for your extension:
+   - Chrome: `https://<your-extension-id>.chromiumapp.org/`
+   - Firefox: `https://<your-extension-id>.extensions.allizom.org/`
+4. Enable the **Google Sheets API** in your project
+5. Set the OAuth client ID in `manifest.json` under `oauth2.client_id`
+
+### Commands
 
 ```bash
 npm run dev        # watch mode - rebuilds on save, with source maps
@@ -285,7 +209,8 @@ npm run sync:server  # local WebDAV server for trying sync (needs rclone), see d
 3. Run `npm run package`. The zip in `Zip-Files/` contains `manifest.json`, `LICENSE`, `dist/`, and `assets/icon/`. For a Firefox (AMO) upload, also commit and run `npm run package:source` and upload `Zip-Files/HermidataV<version>-source.zip` as the source code.
 4. Load the extracted zip in Chrome and Firefox and check that it works.
 5. Open a pull request from `Development` into `main` using the release template (`?template=release.md`).
-6. After it merges, create a GitHub release for the version and attach the zip.
+6. After it merges, upload the zip and the source zip to Firefox Add-ons. The listing texts are in [docs/store-listing.md](docs/store-listing.md).
+7. Create a GitHub release for the version and attach the zip.
 
 ### Building from source (for store reviewers)
 
@@ -325,6 +250,8 @@ source maps, tests, or TypeScript sources. `npm run package:source` makes the so
 - With "Follow new chapters on MangaUpdates" on, a title that has no cover image gets its cover from MangaUpdates: Hermidata stores the image address, so the library loads that image from `cdn.mangaupdates.com`, which receives your IP address like any server you load an image from.
 - RSS feed URLs are fetched to check for updates. The feed server receives the normal network request information required to respond (such as your IP address).
 - Authentication uses the browser's Google OAuth flow; Hermidata does not receive your Google password.
+
+See the [privacy policy](docs/privacy-policy.md) and [terms of service](docs/terms-of-service.md).
 
 ---
 

@@ -11,10 +11,14 @@ const mocks = vi.hoisted(() => ({
     moveHermidata: vi.fn(),
     removeHermidata: vi.fn(),
     errorShown: vi.fn(),
+    page: {} as Record<string, unknown>,
 }));
 
 vi.mock('../../scripts/shared/db/Storage', () => ({
     getAllTags: vi.fn().mockReturnValue(new Map()),
+    // what is stored is what the page holds: nothing changed elsewhere
+    getHermidataViaKey: vi.fn(async (id: string) => structuredClone(mocks.page[id]) ?? null),
+    resolveIdRedirect: vi.fn(async () => null),
     dbAccess: class {
         saveHermidata = mocks.saveHermidata;
         moveHermidata = mocks.moveHermidata;
@@ -41,6 +45,7 @@ function createItem(altTitles: string[] = ['Existing alt']): HermidataModel {
 function createPage(item: HermidataModel): { page: EditDetail; all: Record<string, Hermidata> } {
     vi.stubGlobal('document', { querySelector: () => null, addEventListener: vi.fn(), title: '' });
     const all: Record<string, Hermidata> = { [item.id]: structuredClone(item.toJSON()) }; // the page's list holds its own copy
+    mocks.page = all;
     const page = new EditDetail(all, {} as Settings, item);
     Reflect.set(page, 'render', vi.fn()); // nothing to draw without a page
     return { page, all };

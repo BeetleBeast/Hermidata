@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { setClassicLoading } from '../../scripts/popup/frontend/classicLoading';
+import { revealClassic, setClassicLoading } from '../../scripts/popup/frontend/classicLoading';
 
 /** The popup tests run in node: just enough of an element for the loading state */
 function fakeElement() {
@@ -56,5 +56,67 @@ describe('setClassicLoading', () => {
         vi.stubGlobal('document', { querySelector: () => null, querySelectorAll: () => [] });
 
         expect(() => setClassicLoading(true)).not.toThrow();
+    });
+});
+
+/** A document with view transitions: the update only runs once the test lets the browser take its snapshot */
+function stubViewTransitions() {
+    const classes = new Set<string>();
+    let takeSnapshot!: () => void;
+    let endAnimation!: () => void;
+    const snapshot = new Promise<void>(resolve => takeSnapshot = resolve);
+    const animation = new Promise<void>(resolve => endAnimation = resolve);
+    vi.stubGlobal('document', {
+        ...document,
+        documentElement: { classList: { add: (name: string) => void classes.add(name), remove: (name: string) => void classes.delete(name) } },
+        startViewTransition: (update: () => void) => {
+            const updateCallbackDone = snapshot.then(update);
+            return { updateCallbackDone, ready: updateCallbackDone, finished: updateCallbackDone.then(() => animation) };
+        },
+    });
+    return { classes, takeSnapshot, endAnimation };
+}
+
+describe('revealClassic', () => {
+    it('fills the form and ends loading inside one view transition, so the bars dissolve into the values', async () => {
+        const { classes, takeSnapshot, endAnimation } = stubViewTransitions();
+        const fill = vi.fn();
+        setClassicLoading(true);
+
+        const revealed = revealClassic(fill);
+
+        // the old snapshot is not taken yet: the bars must still be there
+        expect(fill).not.toHaveBeenCalled();
+        expect(main.attributes.get('aria-busy')).toBe('true');
+        expect(classes.has('classic-revealing')).toBe(true);
+
+        takeSnapshot();
+        await revealed;
+
+        expect(fill).toHaveBeenCalledOnce();
+        expect(main.attributes.get('aria-busy')).toBe('false');
+
+        endAnimation();
+        await vi.waitFor(() => expect(classes.has('classic-revealing')).toBe(false));
+    });
+
+    it('passes on a failure to fill the form and leaves no transition class behind', async () => {
+        const { classes, takeSnapshot } = stubViewTransitions();
+
+        const revealed = revealClassic(() => { throw new Error('broken item'); });
+        takeSnapshot();
+
+        await expect(revealed).rejects.toThrow('broken item');
+        await vi.waitFor(() => expect(classes.has('classic-revealing')).toBe(false));
+    });
+
+    it('fills the form at once in a browser without view transitions', async () => {
+        const fill = vi.fn();
+        setClassicLoading(true);
+
+        await revealClassic(fill);
+
+        expect(fill).toHaveBeenCalledOnce();
+        expect(main.attributes.get('aria-busy')).toBe('false');
     });
 });

@@ -27,8 +27,7 @@ vi.mock("../../scripts/shared/utils/BrowserCompat", () => ({
         runtime: {},
     },
 }));
-vi.mock("../../scripts/background/fuzzy", () => ({ hasRelatedBookmarkCached: vi.fn() }));
-vi.mock("../../scripts/background/state", () => ({ currentBookmark: null, setState: vi.fn() }));
+vi.mock("../../scripts/background/fuzzy", () => ({ getPageTracking: vi.fn() }));
 vi.mock("../../scripts/background/tabs", () => ({ updateIcon: vi.fn() }));
 vi.mock("../../scripts/settings/build/FolderMapping", () => ({ FolderMapping: {} }));
 

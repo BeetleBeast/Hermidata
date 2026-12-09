@@ -1,9 +1,7 @@
 # Hermidata store listing
 
 Ready-to-paste text for the Chrome Web Store and Firefox Add-ons (AMO), plus the review forms and checklists.
-Everything here matches the code as of version 0.29.0. Privacy policy: [privacy-policy.md](privacy-policy.md).
-
-<!-- TODO: put the privacy policy URL (https://beetlebeast.github.io/Hermidata/privacy-policy.html) in both store dashboards. -->
+Everything here matches the code as of version 0.30.0. Privacy policy: [privacy-policy.md](privacy-policy.md).
 
 ---
 
@@ -39,7 +37,7 @@ MARKERS FOR EVERY READ-THROUGH
 LIBRARY AND READING LIST
 • Search, filter, sort, tag and merge entries. Add alternative titles, genres, ratings and covers.
 • The Reading List shows titles with unread chapters, grouped by what's new today and your backlog. Pin titles, set priorities and dismiss titles until their next release.
-• Import your existing bookmarks. Export and import backups.
+• Import your existing bookmarks. Export and import backups, or delete all your data from Settings.
 
 NEW CHAPTERS FROM RSS
 • Subscribe to a site's RSS feed and link it to a title.
@@ -60,9 +58,9 @@ PRIVACY
 • Data only leaves your browser for the features you turn on, and only to the service that feature uses.
 • Open source: https://github.com/BeetleBeast/Hermidata
 
-Works on Chrome, Edge, Brave and other Chromium browsers, and on Firefox 121 or newer.
+Works on Chrome, Edge, Brave and other Chromium browsers, and on Firefox 142 or newer.
 
-Privacy policy: https://beetlebeast.github.io/Hermidata/privacy-policy.html
+Privacy policy: https://hermidata.beetlebeast.eu/privacy-policy.html
 ```
 
 ---
@@ -89,7 +87,7 @@ One entry per permission in `manifest.json`. Paste the text in quotes into the m
 | `tabs` | "Reads the active tab's title and URL to detect a title and chapter and to update the toolbar icon for already-saved pages. It also opens saved chapters and feed items in a new tab and updates the unread-chapter badge." | `scripts/background/tabs.ts`, `scripts/background/bookmarks.ts`, `scripts/background/rssNotify.ts`, `scripts/background/shortcuts.ts`, `scripts/popup/core/currentTab.ts` |
 | `scripting` | "Runs two one-line functions in the user's tab: one reads the scroll position when saving, and one scrolls back to that position when the user reopens the saved chapter." | `scripts/popup/core/save.ts:51`, `scripts/shared/utils/StringOutput.ts:378` |
 | `notifications` | "Shows a browser notification when a tracked title has a new chapter, if the user turns notifications on, and shows sync warnings (for example when browser sync storage is nearly full)." | `scripts/background/rssNotify.ts`, `scripts/background/notify.ts`, `scripts/shared/utils/ErrorMessage.ts` |
-| `cookies` | "Used on Firefox only: when the user reopens a saved chapter, Hermidata opens it in the same Firefox container as the current tab by passing that tab's cookieStoreId to tabs.create. Firefox requires the cookies permission for that. Hermidata never reads, writes or sends any cookies." | `scripts/shared/utils/StringOutput.ts:406` |
+| `cookies` | "Used on Firefox only: when the user reopens a saved chapter, Hermidata opens it in the same Firefox container as the current tab by passing that tab's cookieStoreId to tabs.create. It also reopens its own pages outside a container, because a container has a separate extension database. Firefox requires the cookies permission for that. Hermidata never reads, writes or sends any cookies." | `scripts/shared/utils/StringOutput.ts:481` |
 | `alarms` | "Schedules the background RSS feed check (hourly by default), WebDAV sync polling every 5 minutes and the optional MangaUpdates feed linking, so these keep running after the MV3 background worker sleeps." | `scripts/background/feeds.ts:73`, `scripts/shared/sync/syncAlarms.ts`, `scripts/background/mangaUpdatesFeedLinker.ts:70` |
 | `declarativeNetRequestWithHostAccess` | "Adds one session rule that removes the Origin header from Hermidata's own requests to api.mangaupdates.com, because that API refuses requests carrying an extension Origin. The rule only matches requests the extension itself starts, and only that one domain. Web pages are never affected." | `scripts/background/mangaUpdatesRequests.ts` |
 | Host `*://*/*` | "Needed to download RSS/Atom feeds from whatever sites the user follows, to fetch cover images from links the user gives, to follow a right-clicked link's redirects, to look up titles on AniList and MangaUpdates (optional), and to reach the user's own WebDAV server. Feeds and novels are hosted on thousands of different sites, so the list can't be fixed in advance." | `scripts/background/feedFetch.ts`, `scripts/background/contextMenus.ts:44`, `scripts/shared/lookup/sources.ts`, `scripts/shared/sync/WebDavBackend.ts`, `scripts/library/build/edit.ts:426` |
@@ -99,7 +97,7 @@ One entry per permission in `manifest.json`. Paste the text in quotes into the m
 Notes for you:
 
 - In Chrome, `cookieStoreId` doesn't exist, so `cookies` has no effect there. A Chrome reviewer may ask why it's
-  requested. The justification above says it's for Firefox. <!-- TODO: decide whether to keep `cookies` in the Chrome build or drop it from a Chrome-only manifest. -->
+  requested. The justification above says it's for Firefox.
 - `activeTab` is mostly covered by `tabs` and the all-sites host permission. Reviewers sometimes flag that overlap.
 - `scripting` has no host list of its own. It relies on the all-sites host permission.
 
@@ -126,8 +124,6 @@ The data below is **handled** by the extension. None of it is sent to the develo
 features the user turns on, and goes to the service the user chose (their browser account's sync storage, their
 WebDAV server, their Google Sheet, AniList or MangaUpdates).
 
-<!-- TODO: decide how to fill the form. Chrome asks what you "collect". Hermidata never sends data to you, but Chrome counts data handled by the extension, so ticking the categories below is the conservative answer. -->
-
 | Category | Tick? | Why |
 | --- | --- | --- |
 | Personally identifiable information | No | No name, email or address is asked for or read. |
@@ -146,7 +142,7 @@ Certifications (tick all three):
 - [x] I do not use or transfer user data for purposes unrelated to my item's single purpose.
 - [x] I do not use or transfer user data to determine creditworthiness or for lending purposes.
 
-Privacy policy URL: https://beetlebeast.github.io/Hermidata/privacy-policy.html
+Privacy policy URL: https://hermidata.beetlebeast.eu/privacy-policy.html
 
 ### Firefox: `data_collection_permissions`
 
@@ -155,7 +151,7 @@ sends nothing to the developer and has no telemetry. What leaves the device goes
 (Firefox Sync, their own WebDAV server, their Google Sheet), or to AniList and MangaUpdates for an optional lookup
 that's off by default.
 
-The other thread owns `manifest.json`. This is the matching note for it:
+`manifest.json` sets it like this:
 
 ```json
 "browser_specific_settings": {
@@ -207,10 +203,10 @@ Google Cloud Console under **Google Auth Platform** (OAuth consent screen) for c
 - [ ] **App name and logo** match the store listing (Hermidata, `icon128.png`, which Google wants at 120×120).
 - [ ] **User support email** and **developer contact email**: `hermidata.support@gmail.com`.
 - [ ] **App homepage URL**, on a domain you own and have verified, that describes the app and links to the
-      privacy policy. Use `https://beetlebeast.github.io/Hermidata/`.
-- [ ] **Privacy policy URL** (`https://beetlebeast.github.io/Hermidata/privacy-policy.html`), on the same verified domain, which must say how the app uses Google user data.
+      privacy policy. Use `https://hermidata.beetlebeast.eu/`.
+- [ ] **Privacy policy URL** (`https://hermidata.beetlebeast.eu/privacy-policy.html`), on the same verified domain, which must say how the app uses Google user data.
       [privacy-policy.md](privacy-policy.md) section 2.1 covers this.
-- [ ] **Authorized domains**: the homepage/policy domain (e.g. `beetlebeast.github.io`), verified in Google Search
+- [ ] **Authorized domains**: the homepage/policy domain (`beetlebeast.eu`), verified in Google Search
       Console.
 - [ ] **Scope justification** (draft below).
 - [ ] **Demo video** (YouTube, unlisted is fine). It should show the OAuth consent screen with the app name and
@@ -252,7 +248,7 @@ OPTIONAL FEATURES THAT CONTACT OTHER SERVICES (all off by default)
 - Alternative-title lookup and MangaUpdates release feeds: send an entry's title to graphql.anilist.co and api.mangaupdates.com. The declarativeNetRequest session rule only removes the Origin header from the extension's own requests to api.mangaupdates.com, which refuses extension origins.
 
 HOW TO TEST
-1. Load the extension: Chrome, chrome://extensions → Developer mode → Load unpacked → select the folder that contains manifest.json. Firefox, about:debugging → This Firefox → Load Temporary Add-on → select manifest.json. (Building from source: npm install, then npm run build, which writes dist/. The manifest at the project root points into dist/.)
+1. Install the submitted package. (Building from source: npm ci, then npm run build, which writes dist/. The manifest at the project root points into dist/.)
 2. Open a chapter page of any web novel or manga site.
 3. Click the Hermidata toolbar icon (or press Alt+Shift+H). The title and chapter are filled in from the page. Click Save.
 4. Open the Library (Alt+Shift+L) to see the entry. The toolbar icon changes on that page to show it's saved.
@@ -261,4 +257,4 @@ HOW TO TEST
 No account or login is needed for any of the above. Google Sheets and WebDAV sync are optional and need the reviewer's own Google account or WebDAV server.
 ```
 
-<!-- TODO: if you submit a packaged zip rather than the source tree, adjust step 1 (the zip from tools/ may have its own layout). Also consider a short screen recording for reviewers. -->
+<!-- TODO: consider a short screen recording for reviewers. -->

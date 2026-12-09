@@ -17,6 +17,12 @@ export class feed extends LibraryBuilder {
 
     /** The entry each cover still waiting for the observer belongs to */
     private readonly pendingCovers = new Map<HTMLImageElement, HermidataModel>();
+
+    /** Covers already loaded, per entry id: a rebuild shows them again at once instead of blinking and reading them anew */
+    private readonly loadedCovers = new Map<string, { source: string; url: string }>();
+
+    /** The parts of each drawn entry the user can have ticked or focused */
+    private readonly controls = new Map<string, { checkbox: HTMLInputElement; title: HTMLAnchorElement }>();
     
     constructor(allHermidata: Record<string, Hermidata>, settings: Settings) {
         super(allHermidata, settings);
@@ -26,9 +32,25 @@ export class feed extends LibraryBuilder {
     public build(): void {
         this.buildFeedAll();
     }
-    /** Rebuild every entry from the current data */
-    public reload(): void {
+    /** Rebuild every entry from the current data, keeping what the user ticked and focused */
+    public reload({ keepTicks = true }: { keepTicks?: boolean } = {}): void {
+        const ticked = keepTicks ? [...this.controls].filter(([, { checkbox }]) => checkbox.checked).map(([id]) => id) : [];
+        const focused = [...this.controls].flatMap(([id, parts]) =>
+            (['checkbox', 'title'] as const).filter(part => parts[part] === document.activeElement).map(part => ({ id, part })))[0];
+
         this.buildFeedAll();
+
+        for (const id of ticked) {
+            const checkbox = this.controls.get(id)?.checkbox;
+            if (checkbox) checkbox.checked = true;
+        }
+        if (focused) this.controls.get(focused.id)?.[focused.part].focus({ preventScroll: true });
+    }
+
+    /** The stored images changed: read every cover again on the next rebuild */
+    public forgetCovers(): void {
+        for (const { url } of this.loadedCovers.values()) releaseCover(url);
+        this.loadedCovers.clear();
     }
 
     /** Opens the page in the view picked last time; call before `build()` */
@@ -67,6 +89,7 @@ export class feed extends LibraryBuilder {
         // the old entries are gone: stop waiting on their covers
         this.coverObserver.disconnect();
         this.pendingCovers.clear();
+        this.controls.clear();
 
         const docFragment = document.createDocumentFragment();
 
@@ -113,7 +136,8 @@ export class feed extends LibraryBuilder {
         const checkbox = this.buildCheckbox(entry.title);
 
         // append
-        container.append(site, img, novelType, title, chapter, date, checkbox);
+        container.append(site, img, novelType, title, chapter, date, checkbox.container);
+        this.controls.set(entry.id, { checkbox: checkbox.input, title });
 
         // return
         return container;
@@ -140,6 +164,12 @@ export class feed extends LibraryBuilder {
         img.sizes = "150x190";
         img.alt = `${entry.title} Image`;
 
+        const loaded = this.loadedCovers.get(entry.id);
+        if (loaded?.source === coverSource(entry)) {
+            this.showCover(img, loaded.url);
+            return img;
+        }
+
         // the cover itself loads once the entry is near the screen ( filtered out entries are not shown, so they wait )
         this.pendingCovers.set(img, entry);
         this.coverObserver.observe(img);
@@ -157,13 +187,21 @@ export class feed extends LibraryBuilder {
         }
     }
     private async loadCover(img: HTMLImageElement, entry: HermidataModel): Promise<void> {
+        const url = await entry.getDisplayImageUrl();
+        const previous = this.loadedCovers.get(entry.id);
+        if (previous && previous.url !== url) releaseCover(previous.url);
+        this.loadedCovers.set(entry.id, { source: coverSource(entry), url });
+
+        this.showCover(img, url);
+    }
+    private showCover(img: HTMLImageElement, url: string): void {
         img.addEventListener('load', () => this.calculateImageRatio(img), { once: true });
         img.addEventListener('error', () => {
             console.warn('Image failed to load:', img.src);
             this.calculateImageRatio(img);
         }, { once: true });
 
-        img.src = await entry.getDisplayImageUrl();
+        img.src = url;
     }
     private buildTitle(entry: Hermidata): HTMLAnchorElement {
         // a real link: focusable, announced as a link, opened with Enter and by the browser itself
@@ -286,7 +324,7 @@ export class feed extends LibraryBuilder {
 
         return novelType;
     }
-    private buildCheckbox(title: string): HTMLDivElement {
+    private buildCheckbox(title: string): { container: HTMLDivElement; input: HTMLInputElement } {
         const checkboxContainer = document.createElement('div');
         checkboxContainer.className = "hermidata-item-checkbox-container";
 
@@ -306,8 +344,18 @@ export class feed extends LibraryBuilder {
         invisibleContainer.appendChild(checkbox);
         checkboxContainer.appendChild(invisibleContainer);
 
-        return checkboxContainer;
+        return { container: checkboxContainer, input: checkbox };
     }
+}
+
+/** What the cover of an entry is made from: unchanged, the one already loaded is still right */
+function coverSource(entry: HermidataModel): string {
+    return JSON.stringify([entry.meta.image, entry.GetLatestRssFeed()?.image]);
+}
+
+/** Frees the memory behind an object URL; a web address needs nothing */
+function releaseCover(url: string): void {
+    if (url.startsWith('blob:')) URL.revokeObjectURL(url);
 }
 
 function overviewPath(id: string): string {

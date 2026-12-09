@@ -9,6 +9,14 @@ import type { Hermidata, RelatedWorkType, Relation, Settings } from '../../scrip
 
 const settings = {} as Settings;
 
+const stored = vi.hoisted(() => ({ page: {} as Record<string, unknown> }));
+
+// what is stored is what the page holds: nothing changed elsewhere
+vi.mock('../../scripts/shared/db/Storage', async importOriginal => ({
+    ...await importOriginal<typeof import('../../scripts/shared/db/Storage')>(),
+    getHermidataViaKey: async (id: string) => structuredClone(stored.page[id]) ?? null,
+}));
+
 /** An entry stored under the id its title gives it, so saving it never moves it */
 function createEntry(title: string, relations: Relation | 'None' = 'None'): Hermidata {
     const hermidata = HermidataModel.from('Manga', 'Viewing', 'Ongoing');
@@ -34,6 +42,7 @@ function openPage(entry: Hermidata, all: Record<string, Hermidata>) {
         unlinkHermidata: vi.fn(),
     };
     const model = new HermidataModel(structuredClone(entry));
+    stored.page = all;
     const editDetail = new EditDetail(all, settings, model);
     const related = new RelatedWorks(all, settings, model, editDetail.commit);
     Reflect.set(editDetail, 'db', db);

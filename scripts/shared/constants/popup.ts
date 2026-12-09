@@ -36,6 +36,7 @@ export const RELATED_WORK_LABELS: Record<RelatedWorkType, string> = {
     sequel: 'Sequel',
     sideStory: 'Side story',
     spinOff: 'Spin-off',
+    reRelease: 'Re-release',
     summary: 'Summary',
 };
 
