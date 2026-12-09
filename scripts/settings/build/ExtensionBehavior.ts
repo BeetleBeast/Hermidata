@@ -74,45 +74,38 @@ export class ExtensionBehavior extends Build {
     public async init() {
         const settings = await this.ensureSettingsUpToDate();
 
-        // populate values from settings
-
-        // Light mode
-        this.setValueOptionLightMode(settings);
-        // Context Menu
-        this.setValueOptionContextMenu(settings);
-        // Enable Notification
-        this.setValueOptionNotification(settings);
-        // Keyboard Shortcuts
-        this.setValueOptionKeyboardShortcuts(settings);
-        this.setValueKeyboardShortcuts(settings.ExtensionBehaviour.KeyboardShortcuts);
-        await this.setBrowserShortcutLabels();
-        // Alt title lookup
-        this.setValueOptionAutoReadingList(settings);
-        this.setValueOptionAltTitleLookup(settings);
-        void this.watchAltTitleBackfill();
-        this.setValueOptionMangaUpdatesFeeds(settings);
-        void this.watchMangaUpdatesFeedProgress();
         // Bookmark title format
         await this.bookmarkTitleFormat.init();
-        // Tombstone TTL
-        this.setValueOptionTombstoneTtl(settings);
-        // RSS check interval
-        this.setValueOptionRssCheckInterval(settings);
-        // Auto Subscribe
-        this.setValueOptionAutoSubscribe(settings);
-        // Auto Subscribe - Threshold
-        this.setValueOptionAutoSubscribeThreshold(settings)
-
-        // Auto Subscribe Threshold value only
+        this.showValues(settings);
+        await this.setBrowserShortcutLabels();
         this.setValueOptionAutoSubscribeThresholdOnly();
-        // Save Target
-        this.setValueOptionSaveTarget(settings);
-        this.updateSpreadsheetReminder(settings.ExtensionBehaviour.SaveTarget.GoogleSpreadsheet, settings.AccountAndConnections.spreadsheetUrl);
-        // Auto Update Novel Status
-        this.setValueOptionAutoUpdateNovelStatus(settings);
-
+        void this.watchAltTitleBackfill();
+        void this.watchMangaUpdatesFeedProgress();
 
         this.bindEvents();
+    }
+    public override async showStored() {
+        this.showValues(await this.db.getSettings());
+        await this.bookmarkTitleFormat.showStored();
+    }
+    /** Every toggle and value on this section, from the settings */
+    private showValues(settings: Settings) {
+        this.setValueOptionLightMode(settings);
+        this.setValueOptionContextMenu(settings);
+        this.setValueOptionNotification(settings);
+        this.setValueOptionKeyboardShortcuts(settings);
+        // a shortcut being recorded keeps its button
+        if (!this.activeShortcutCapture) this.setValueKeyboardShortcuts(settings.ExtensionBehaviour.KeyboardShortcuts);
+        this.setValueOptionAutoReadingList(settings);
+        this.setValueOptionAltTitleLookup(settings);
+        this.setValueOptionMangaUpdatesFeeds(settings);
+        this.setValueOptionTombstoneTtl(settings);
+        this.setValueOptionRssCheckInterval(settings);
+        this.setValueOptionAutoSubscribe(settings);
+        this.setValueOptionAutoSubscribeThreshold(settings);
+        this.setValueOptionSaveTarget(settings);
+        this.updateSpreadsheetReminder(settings.ExtensionBehaviour.SaveTarget.GoogleSpreadsheet, settings.AccountAndConnections.spreadsheetUrl);
+        this.setValueOptionAutoUpdateNovelStatus(settings);
     }
     private bindEvents() {
         this.enableLightMode?.addEventListener("change", (e) => this.EnableLightMode(e));
@@ -372,7 +365,7 @@ export class ExtensionBehavior extends Build {
     }
     private setValueOptionTombstoneTtl(settings: Settings) {
         const days = settings.ExtensionBehaviour.TombstoneTtlDays ?? DEFAULT_TOMBSTONE_TTL_DAYS;
-        setElement<HTMLInputElement>("#tombstoneTtlDays", el => el.value = String(days));
+        this.showValue(this.tombstoneTtlDays, String(days));
     }
     private setValueOptionAutoSubscribe(settings: Settings) {
         const autoSubscribe = settings.ExtensionBehaviour.AutoSubscribe.EnableAutoSubscribe;
@@ -629,7 +622,8 @@ export class ExtensionBehavior extends Build {
         const threshold = settings.ExtensionBehaviour.AutoSubscribe.Threshold;
         const enableAutoSubscribe = settings.ExtensionBehaviour.AutoSubscribe.EnableAutoSubscribe;
         const enableAutoSubscribeThreshold = settings.ExtensionBehaviour.AutoSubscribe.AllowSimilarityScanning;
-        this.autoSubscribeThreshold.value = String(threshold);
+        this.showValue(this.autoSubscribeThreshold, String(threshold));
+        if (this.autoSubscribeThresholdValue) this.autoSubscribeThresholdValue.textContent = this.autoSubscribeThreshold.value;
         this.enableAutoSubscribe.checked = enableAutoSubscribe;
         this.enableAutoSubscribeThreshold.checked = enableAutoSubscribeThreshold;
 

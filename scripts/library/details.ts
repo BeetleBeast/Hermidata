@@ -9,6 +9,7 @@ import { RelatedWorks } from "./build/relations";
 import { HermidataModel } from "../shared/utils/HermidataSelector";
 import { initTheme } from "../shared/utils/Theme";
 import { Containers } from "../shared/utils/StringOutput";
+import { hasOpenOverlay, onDataChanged, type ChangedStore } from "../shared/db/changes";
 
 void initTheme();
 
@@ -92,6 +93,26 @@ export class Controller {
 
         this.reloadData?.addEventListener('click', () => this.reloadDetails());
         this.backToLibrary?.addEventListener('click', () => openLink('./Library.html', 'sameTab'));
+
+        // changes made elsewhere ( popup, background, sync, another tab ) show without a reload
+        onDataChanged(changed => this.showStored(changed), { stores: ['hermidata', 'images', 'settings'], isBusy: () => this.isBusy() });
+    }
+
+    private async showStored(changed: ReadonlySet<ChangedStore>): Promise<void> {
+        // deleted or merged away: loading the page again says so
+        if (!await this.editDetail.showStored()) return window.location.reload();
+        this.markers.showStored();
+        this.relatedWorks.showStored();
+        await this.detail.showStored(changed.has('images'));
+    }
+
+    /** Redrawing now would pull a field, picker or dialog out from under the user */
+    private isBusy(): boolean {
+        if (hasOpenOverlay() || document.querySelector('.ov-picker:not([hidden])')) return true;
+        const focused = document.activeElement;
+        if (!(focused instanceof HTMLElement) || !focused.matches('input, textarea, select')) return false;
+        // a marker editor is rebuilt as a whole, so it waits even while the window is in the background
+        return document.hasFocus() || focused.closest('.ov-marker-editor') !== null;
     }
 
     public reloadDetails() {

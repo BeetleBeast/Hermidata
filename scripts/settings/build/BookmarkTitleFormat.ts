@@ -44,6 +44,17 @@ export class BookmarkTitleFormat extends Build {
         this.render(this.saved);
     }
 
+    /** Shows a format saved elsewhere; an unsaved edit stays, now measured against it */
+    public override async showStored() {
+        const settings = await this.db.getSettings();
+        const stored = resolveBookmarkTitleFormat(settings.ExtensionBehaviour.BookmarkTitleFormat);
+        if (stored === this.saved) return;
+        const edited = this.readFormat().trim() !== this.saved;
+        this.saved = stored;
+        if (edited) this.refresh();
+        else this.render(stored);
+    }
+
     /** The format only applies to browser bookmarks, so it is locked while they are not saved */
     public setEnabled(enabled: boolean) {
         this.enabled = enabled;

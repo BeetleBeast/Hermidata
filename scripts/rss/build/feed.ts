@@ -70,6 +70,10 @@ export class FeedItem {
     constructor(AllHermidata: AllHermidata) {
         this.AllHermidata = AllHermidata;
     }
+    /** They changed: the next list asks for them again */
+    public forgetSettings(): void {
+        this.settings = undefined;
+    }
     private sortByLastUpdated(a: Hermidata, b: Hermidata) {
         const getLatestFetched = (hermidata: Hermidata): number => {
             const latestFetched = HermidataModel.GetLatestRssFeed(hermidata.rss, "lastFetched")?.lastFetched;

@@ -42,17 +42,22 @@ export class AltTitleLookupPanel {
     }
 
     public init(): void {
-        // off by default: the panel stays hidden and nothing is ever sent
-        if (!this.panel || !this.button || !this.form || !this.input || !isLookupEnabled(this.settings)) return;
+        if (!this.panel || !this.button || !this.form || !this.input) return;
 
-        this.panel.hidden = false;
-        this.renderStatus();
+        this.showStored();
 
         this.button.addEventListener('click', () => this.onButton());
         this.form.addEventListener('submit', event => {
             event.preventDefault();
             void this.run(() => lookupManual(this.hermidata.toJSON(), this.input!.value));
         });
+    }
+
+    /** Off by default: the panel stays hidden, so nothing is ever sent. The setting or the item may have changed */
+    public showStored(): void {
+        if (!this.panel) return;
+        this.panel.hidden = !isLookupEnabled(this.settings);
+        if (!this.panel.hidden) this.renderStatus();
     }
 
     private onButton(): void {

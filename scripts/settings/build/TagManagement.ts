@@ -26,29 +26,61 @@ export class TagManagement extends Build {
 
 
     private maxSetColorCount = 0;
+    private shownTags = "";
 
     public async init() {
-        const settings = await this.ensureSettingsUpToDate();
-        this.allTagsUsed = await this.getAllTagsUsed();
-
-        // color tags
-        await this.loadTagColoring(settings);
-        // update/remove tag
-        this.populateUpdateRemoveTagForm();
-        // merge tags
-        this.populateTagMergeSelect();
-        this.syncTagMergeSelect();
+        await this.ensureSettingsUpToDate();
+        await this.showStored();
 
         this.bindEvents();
     }
-    syncTagMergeSelect() {
+    public override async showStored() {
+        const settings = await this.db.getSettings();
+        this.allTagsUsed = await this.getAllTagsUsed();
+
+        // color tags: replaced, not merged, so a colour removed elsewhere does not come back with the next save
+        for (const tag of Object.keys(this.tagColoring)) delete this.tagColoring[tag];
+        await this.loadTagColoring(settings);
+
+        const tags = JSON.stringify([[...this.allTagsUsed.values()], this.tagColoring]);
+        if (tags === this.shownTags) return;
+        this.shownTags = tags;
+
+        // update/remove tag
+        const renames = this.typedRenames();
+        this.populateUpdateRemoveTagForm();
+        this.restoreRenames(renames);
+        // merge tags
+        const picked = [this.tagMergeSelect1?.value, this.tagMergeSelect2?.value];
+        this.populateTagMergeSelect();
+        this.syncTagMergeSelect(picked);
+    }
+    private renameInputs(): HTMLInputElement[] {
+        return Array.from(this.tagEditContainer?.children ?? [], row => row.children[0] as HTMLInputElement);
+    }
+    /** New names typed but not yet saved with Update, by tag */
+    private typedRenames(): Map<string, string> {
+        return new Map(this.renameInputs()
+            .filter(input => input.value !== input.dataset.tag)
+            .map(input => [input.dataset.tag!, input.value]));
+    }
+    private restoreRenames(renames: Map<string, string>) {
+        for (const input of this.renameInputs()) input.value = renames.get(input.dataset.tag!) ?? input.value;
+    }
+    syncTagMergeSelect(picked: (string | undefined)[] = []) {
         if (!this.tagMergeSelect1 || !this.tagMergeSelect2) return;
         this.tagMergeSelect1.selectedIndex = 0;
         this.tagMergeSelect2.selectedIndex = this.tagMergeSelect2.options.length > 1 ? 1 : 0;
+        const tags = new Set(this.allTagsUsed.values());
+        const [first, second] = picked;
+        if (first && second && tags.has(first) && tags.has(second)) {
+            this.tagMergeSelect1.value = first;
+            this.tagMergeSelect2.value = second;
+        }
         this.syncBoth(this.tagMergeSelect1, this.tagMergeSelect2);
     }
     private async ReloadForms() {
-        await this.init();
+        await this.showStored();
     }
     public async resetValues() {
         // reset settings in IndexedDB

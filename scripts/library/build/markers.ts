@@ -26,6 +26,9 @@ export class MarkerList extends LibraryBuilder {
     /** The marker whose editor is open, kept across re-renders */
     private editingId: string | null = null;
 
+    /** What the list was last drawn from */
+    private drawn = '';
+
     private readonly hermidata: HermidataModel;
     private readonly commit: CommitChange;
 
@@ -47,7 +50,17 @@ export class MarkerList extends LibraryBuilder {
         window.location.reload();
     }
 
+    /** Draws again only when the markers changed, so focus is not lost for nothing */
+    public showStored(): void {
+        if (this.signature() !== this.drawn) this.render();
+    }
+
+    private signature(): string {
+        return JSON.stringify([this.hermidata.getAllBookmarks(), this.settings.ContentTypesAndStatuses.STATUS_OPTIONS]);
+    }
+
     public render(): void {
+        this.drawn = this.signature();
         if (!this.list) return;
         const markers = this.hermidata.getAllBookmarks();
         if (this.count) this.count.textContent = markers.length ? String(markers.length) : '';
@@ -157,30 +170,30 @@ export class MarkerList extends LibraryBuilder {
         this.onCommit(chapter, () => {
             const value = Number(chapter.value);
             if (chapter.value === '' || !Number.isFinite(value) || value < 0) { chapter.value = String(marker.current); return; }
-            this.save('Marker chapter updated', () => { marker.current = value; });
+            this.save('Marker chapter updated', marker.id, current => { current.current = value; });
         });
 
         const label = this.input('text', marker.label);
         this.onCommit(label, () => {
             const value = label.value.trim();
             if (!value) { label.value = marker.label; return; }
-            this.save('Marker label updated', () => { marker.label = value; });
+            this.save('Marker label updated', marker.id, current => { current.label = value; });
         });
 
         const status = document.createElement('select');
         const statuses = this.settings.ContentTypesAndStatuses.STATUS_OPTIONS;
         for (const option of statuses.includes(marker.readStatus) ? statuses : [marker.readStatus, ...statuses]) status.add(new Option(option, option));
         status.value = marker.readStatus;
-        status.addEventListener('change', () => this.save('Marker status updated', () => { marker.readStatus = status.value; }));
+        status.addEventListener('change', () => this.save('Marker status updated', marker.id, current => { current.readStatus = status.value; }));
 
         const colour = this.input('color', this.toHex(marker.color));
-        colour.addEventListener('change', () => this.save('Marker colour updated', () => { marker.color = colour.value; }));
+        colour.addEventListener('change', () => this.save('Marker colour updated', marker.id, current => { current.color = colour.value; }));
 
         const note = this.input('text', marker.note ?? '');
         note.placeholder = 'Add a note';
         this.onCommit(note, () => {
             const value = note.value.trim();
-            this.save('Marker note updated', () => { marker.note = value || undefined; });
+            this.save('Marker note updated', marker.id, current => { current.note = value || undefined; });
         });
 
         const done = document.createElement('button');
@@ -203,9 +216,16 @@ export class MarkerList extends LibraryBuilder {
         return editor;
     }
 
-    /** Re-render after the change so the row text follows, but keep the editor open */
-    private save(message: string, change: () => void): void {
-        void this.commit(message, change).then(() => this.refreshRow());
+    /**
+     * Re-render after the change so the row text follows, but keep the editor open.
+     * The marker is looked up when the change is applied: the item may have been replaced since the editor was built
+     */
+    private save(message: string, markerId: string, change: (marker: Bookmark) => void): void {
+        void this.commit(message, () => {
+            const marker = this.hermidata.chapter.bookmarks[markerId];
+            if (!marker) throw new Error('This marker no longer exists');
+            change(marker);
+        }).then(() => this.refreshRow());
     }
 
     /** Update the open row's summary without rebuilding the editor ( so focus stays where it is ) */
