@@ -3,7 +3,7 @@
 Ready-to-paste text for the Chrome Web Store and Firefox Add-ons (AMO), plus the review forms and checklists.
 Everything here matches the code as of version 0.29.0. Privacy policy: [privacy-policy.md](privacy-policy.md).
 
-<!-- TODO: put the privacy policy URL (https://beetlebeast.github.io/Hermidata/privacy-policy.html) in both store dashboards. -->
+<!-- TODO: put the privacy policy URL (https://hermidata.beetlebeast.eu/privacy-policy.html) in both store dashboards. -->
 
 ---
 
@@ -62,7 +62,7 @@ PRIVACY
 
 Works on Chrome, Edge, Brave and other Chromium browsers, and on Firefox 142 or newer.
 
-Privacy policy: https://beetlebeast.github.io/Hermidata/privacy-policy.html
+Privacy policy: https://hermidata.beetlebeast.eu/privacy-policy.html
 ```
 
 ---
@@ -146,7 +146,7 @@ Certifications (tick all three):
 - [x] I do not use or transfer user data for purposes unrelated to my item's single purpose.
 - [x] I do not use or transfer user data to determine creditworthiness or for lending purposes.
 
-Privacy policy URL: https://beetlebeast.github.io/Hermidata/privacy-policy.html
+Privacy policy URL: https://hermidata.beetlebeast.eu/privacy-policy.html
 
 ### Firefox: `data_collection_permissions`
 
@@ -207,10 +207,10 @@ Google Cloud Console under **Google Auth Platform** (OAuth consent screen) for c
 - [ ] **App name and logo** match the store listing (Hermidata, `icon128.png`, which Google wants at 120×120).
 - [ ] **User support email** and **developer contact email**: `hermidata.support@gmail.com`.
 - [ ] **App homepage URL**, on a domain you own and have verified, that describes the app and links to the
-      privacy policy. Use `https://beetlebeast.github.io/Hermidata/`.
-- [ ] **Privacy policy URL** (`https://beetlebeast.github.io/Hermidata/privacy-policy.html`), on the same verified domain, which must say how the app uses Google user data.
+      privacy policy. Use `https://hermidata.beetlebeast.eu/`.
+- [ ] **Privacy policy URL** (`https://hermidata.beetlebeast.eu/privacy-policy.html`), on the same verified domain, which must say how the app uses Google user data.
       [privacy-policy.md](privacy-policy.md) section 2.1 covers this.
-- [ ] **Authorized domains**: the homepage/policy domain (e.g. `beetlebeast.github.io`), verified in Google Search
+- [ ] **Authorized domains**: the homepage/policy domain (`beetlebeast.eu`), verified in Google Search
       Console.
 - [ ] **Scope justification** (draft below).
 - [ ] **Demo video** (YouTube, unlisted is fine). It should show the OAuth consent screen with the app name and
