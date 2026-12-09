@@ -101,7 +101,7 @@ See **[docs/sync.md](docs/sync.md)** for server setup (including a one-line loca
 - Map content types and reading statuses to browser bookmark folders
 - Choose whether saves go to the local library, browser bookmarks, and/or Google Sheets
 - Configure context-menu behavior, keyboard shortcuts, notifications, and RSS auto-subscription
-- Import and export settings, and import entries from browser bookmarks
+- Import and export settings, import entries from browser bookmarks, and delete all data with one button
 - Toggle light mode and manage Google account authentication
 - Choose where this device syncs its library (browser sync, a WebDAV server, or this device only)
 

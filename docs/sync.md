@@ -152,8 +152,10 @@ Choose **This device only** and click **Save and switch**. From then on this dev
 - does not record deletions (there is nobody to tell);
 - greys out the Encryption card, with the reason, because there is no synced copy to protect.
 
-Copies that were already published to browser sync or a server are left as they are: Hermidata does not delete
-them. Switching to another place later asks the usual merge-or-use-the-copy question when both sides hold a
+Copies that were already published to browser sync or a server are left as they are: switching does not delete
+them. To erase everything, use **Delete all data** under *Import & Export*: it clears this device and the copy in
+browser sync, then sets the device to **This device only**. A WebDAV server is never touched, so delete its file
+yourself. Switching to another place later asks the usual merge-or-use-the-copy question when both sides hold a
 library. Entries you deleted while local only can come back from a copy that still holds them, so back up
 (*Import & Export → Create quick backup*) before switching a device that has deleted entries.
 
