@@ -9,7 +9,7 @@ const fake = vi.hoisted(() => {
         get: async () => undefined,
         put: write,
         delete: write,
-        transaction: () => ({ done: Promise.resolve(), store: { get: async () => new Blob(['cover']), put: write, delete: write } }),
+        transaction: () => ({ done: Promise.resolve(), store: { get: async () => new Blob(['cover']), put: write, delete: write }, objectStore: () => ({ clear: write }) }),
     };
     return { state, db };
 });
@@ -64,6 +64,12 @@ describe('every database write is announced to the other pages', () => {
         await db.deleteHermidata('a');
         await delivered();
         expect(heardElsewhere).toEqual([]);
+    });
+
+    it('clearAllLibraryData announces every store it emptied', async () => {
+        await db.clearAllLibraryData();
+        await delivered();
+        expect(heardElsewhere).toEqual(['hermidata', 'feeds', 'images', 'settings']);
     });
 
     it('says nothing when there was nothing to write', async () => {
@@ -149,6 +155,15 @@ describe('onDataChanged', () => {
 
         expect(listener).toHaveBeenCalledTimes(2);
         expect(most).toBe(1);
+    });
+
+    it('still refreshes when the busy check throws', async () => {
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+        const listener = listen({ isBusy: () => { throw new Error('bad selector'); } });
+        otherPage.postMessage('hermidata');
+        await settled();
+        expect(listener).toHaveBeenCalledTimes(1);
+        error.mockRestore();
     });
 
     it('keeps listening after a refresh that threw', async () => {

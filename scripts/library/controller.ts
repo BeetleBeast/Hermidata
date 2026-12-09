@@ -1,5 +1,6 @@
 import { dbAccess } from "../shared/db/Storage";
 import type { Hermidata, Settings } from "../shared/types";
+import type { LibraryReloadOptions } from "../shared/types/library";
 import { getElement } from "../shared/utils/Selection";
 import { ErrorMessage } from "../shared/utils/ErrorMessage";
 import { openLink } from "../shared/utils/StringOutput";
@@ -40,6 +41,9 @@ export class Controller {
 
     public range: DualRangeSlider | null = null;
 
+    /** The reload running now: the next one waits for it, so two never rebuild the page at once */
+    private reloading: Promise<void> = Promise.resolve();
+
 
     public async init() {
         // build
@@ -59,10 +63,25 @@ export class Controller {
         this.setEventListener();
 
         // entries and settings saved elsewhere ( popup, background, sync, another tab ) show without a reload
-        onDataChanged(changed => this.reload({ newCovers: changed.has('images') }), { stores: ['hermidata', 'images', 'settings'], isBusy: hasOpenOverlay });
+        onDataChanged(changed => this.reload({ newCovers: changed.has('images') }), { stores: ['hermidata', 'images', 'settings'], isBusy: () => this.isBusy() });
     }
 
-    private async reload({ keepTicks = true, newCovers = false } = {}) {
+    /** Rebuilding the filters now would pull a field or slider out from under the user */
+    private isBusy(): boolean {
+        if (hasOpenOverlay()) return true;
+        const focused = document.activeElement;
+        return document.hasFocus() && focused instanceof HTMLElement
+            && focused.closest('#filter-container') !== null
+            && focused.matches('select, textarea, input:not([type="checkbox"], [type="radio"])');
+    }
+
+    private reload(options: LibraryReloadOptions = {}): Promise<void> {
+        const done = this.reloading.then(() => this.rebuild(options));
+        this.reloading = done.catch(() => undefined);
+        return done;
+    }
+
+    private async rebuild({ keepTicks = true, newCovers = false }: LibraryReloadOptions) {
         const db = new dbAccess();
         const [allHermidata, settings] = await Promise.all([db.getAllHermidata(), db.getSettings()]);
 

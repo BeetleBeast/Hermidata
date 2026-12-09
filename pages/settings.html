@@ -900,6 +900,16 @@
                     </div>
                 </section>
             </div>
+            <section class="danger-zone">
+                <div class="reset-card">
+                    <div class="reset-card-copy">
+                        <span class="reset-card-eyebrow">Danger zone</span>
+                        <h3>Delete all data</h3>
+                        <p>Erase your entries, feeds, images and settings from this device and from browser sync, and sign out. Create a quick backup first: this cannot be undone.</p>
+                    </div>
+                    <button type="button" id="wipeAllDataBtn" class="footerBtn btn-danger">Delete all data</button>
+                </div>
+            </section>
         </section>
         <section class="section-content BrowserBookmarkImport" data-active="false">
             <div class="card browser-bookmark-import">
@@ -973,6 +983,25 @@
                     <button type="submit" value="cancel" class="btn-ghost">Cancel</button>
                 </menu>
             </form>
+        </dialog>
+        <dialog id="wipeDialog" class="wipe-dialog" aria-labelledby="wipeDialogTitle" aria-describedby="wipeDialogText">
+            <span class="reset-card-eyebrow">Danger zone</span>
+            <h3 id="wipeDialogTitle">Delete all data?</h3>
+            <p id="wipeDialogText" class="wipe-dialog-text">This permanently erases the following from this device and from your browser's sync storage:</p>
+            <ul class="wipe-dialog-list">
+                <li>Your library entries, feeds and cover images</li>
+                <li>All of your settings</li>
+                <li>Your Google sign-in and any unlocked encryption keys</li>
+            </ul>
+            <p class="wipe-dialog-note">A library stored on a WebDAV server is not touched.</p>
+            <div class="wipe-dialog-confirm">
+                <label for="wipeDialogConfirmInput">Type <strong>delete</strong> to confirm</label>
+                <input type="text" id="wipeDialogConfirmInput" autocomplete="off" spellcheck="false">
+            </div>
+            <menu class="wipe-dialog-actions">
+                <button type="button" id="wipeDialogCancel" class="btn-ghost">Cancel</button>
+                <button type="button" id="wipeDialogConfirm" disabled>Delete everything</button>
+            </menu>
         </dialog>
         <dialog id="reset-dialog" class="reset-dialog" popover aria-labelledby="reset-dialog-title">
             <form method="dialog" class="reset-dialog-form">

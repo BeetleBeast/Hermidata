@@ -58,7 +58,7 @@ export function onDataChanged(refresh: (changed: ReadonlySet<ChangedStore>) => u
     };
     const run = async () => {
         // one refresh at a time: a write that came in during one gets its own afterwards
-        if (running || isBusy?.()) return schedule();
+        if (running || isPageBusy()) return schedule();
         running = true;
         const stored = changed;
         changed = new Set();
@@ -68,6 +68,15 @@ export function onDataChanged(refresh: (changed: ReadonlySet<ChangedStore>) => u
             logConsoleError('[Changes] refreshing after a change failed:', error);
         } finally {
             running = false;
+        }
+    };
+    // a failing check must not hold the refresh back for good
+    const isPageBusy = (): boolean => {
+        try {
+            return isBusy?.() ?? false;
+        } catch (error) {
+            logConsoleError('[Changes] checking whether the page is busy failed:', error);
+            return false;
         }
     };
     const onMessage = (event: Event) => {

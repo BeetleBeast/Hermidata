@@ -171,7 +171,8 @@ export class EditDetail extends LibraryBuilder {
             } catch (error) {
                 this.restore(before);
                 this.setSaveState('failed');
-                new ErrorMessage(`Could not save: ${message.toLowerCase()}. The previous value is back.`, undefined, { details: [error] }).sendMessage();
+                const reason = error instanceof Error && error.message === GONE ? GONE : 'The previous value is back.';
+                new ErrorMessage(`Could not save: ${message.toLowerCase()}. ${reason}`, undefined, { details: [error] }).sendMessage();
                 return false;
             }
         });
@@ -529,12 +530,18 @@ export class EditDetail extends LibraryBuilder {
     private async changeCover(source: CoverSource, image: Blob): Promise<void> {
         // not through commit: a failure belongs in the dialog
         await this.enqueue(async () => {
-            const adopted = await this.adoptStored();
-            if (adopted === 'gone') throw new Error(GONE);
-            if (source.url) await this.hermidata.SetImage(source.url, image);
-            else await this.hermidata.SetImage(image);
-            await this.persist();
-            if (adopted !== 'same') this.redraw(adopted.typed);
+            this.setSaveState('saving');
+            try {
+                const adopted = await this.adoptStored();
+                if (adopted === 'gone') throw new Error(GONE);
+                if (source.url) await this.hermidata.SetImage(source.url, image);
+                else await this.hermidata.SetImage(image);
+                await this.persist();
+                if (adopted !== 'same') this.redraw(adopted.typed);
+            } catch (error) {
+                this.setSaveState('failed');
+                throw error;
+            }
         });
         this.setSaveState('saved');
         if (this.cover) {

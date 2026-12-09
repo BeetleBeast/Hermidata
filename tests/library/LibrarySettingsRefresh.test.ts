@@ -65,3 +65,65 @@ describe('the Library page', () => {
         for (const name of BUILDERS) expect(Reflect.get(Reflect.get(page, name), 'settings')).toBe(changed);
     });
 });
+
+
+describe('reloading the Library', () => {
+    it('never rebuilds twice at once', async () => {
+        const page = openLibrary();
+        let running = 0;
+        let most = 0;
+        Reflect.get(page, 'filterLogic').reload = vi.fn(async () => {
+            most = Math.max(most, ++running);
+            await new Promise(resolve => setTimeout(resolve, 20));
+            running--;
+        });
+        const reload = Reflect.get(page, 'reload') as () => Promise<void>;
+
+        await Promise.all([reload.call(page), reload.call(page), reload.call(page)]);
+
+        expect(Reflect.get(page, 'filterLogic').reload).toHaveBeenCalledTimes(3);
+        expect(most).toBe(1);
+    });
+
+    it('still reloads after one that failed', async () => {
+        const page = openLibrary();
+        Reflect.get(page, 'filterLogic').reload = vi.fn().mockRejectedValueOnce(new Error('render failed')).mockResolvedValue(undefined);
+        const reload = Reflect.get(page, 'reload') as () => Promise<void>;
+
+        await expect(reload.call(page)).rejects.toThrow('render failed');
+        await expect(reload.call(page)).resolves.toBeUndefined();
+    });
+});
+
+describe('the Library waits', () => {
+    class FakeElement {
+        private readonly selector: string;
+        private readonly inFilters: boolean;
+        constructor(selector: string, inFilters: boolean) {
+            this.selector = selector;
+            this.inFilters = inFilters;
+        }
+        matches(selector: string) { return selector.includes(this.selector); }
+        closest() { return this.inFilters ? {} : null; }
+    }
+    function busyWith(focused: FakeElement | null, hasFocus = true) {
+        vi.stubGlobal('HTMLElement', FakeElement);
+        vi.stubGlobal('document', {
+            activeElement: focused, hasFocus: () => hasFocus,
+            documentElement: { classList: { contains: () => false } },
+            querySelector: () => null,
+        });
+        const page = openLibrary();
+        return (Reflect.get(page, 'isBusy') as () => boolean).call(page);
+    }
+
+    it('while a filter field or slider has the focus', () => {
+        expect(busyWith(new FakeElement('input:not', true))).toBe(true);
+    });
+
+    it('not for a field outside the filters, or once the window lost focus', () => {
+        expect(busyWith(new FakeElement('input:not', false))).toBe(false);
+        expect(busyWith(new FakeElement('input:not', true), false)).toBe(false);
+        expect(busyWith(null)).toBe(false);
+    });
+});

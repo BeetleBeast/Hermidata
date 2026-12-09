@@ -51,6 +51,12 @@ export class PastHermidata {
         this.pastHermidata = found && structuredClone(found);
         return this.pastHermidata;
     }
+    /** The item was deleted elsewhere: from now on there is no saved item */
+    public forget(): void {
+        this.chosen = null;
+        this.pastHermidata = null;
+        this.resolution = null;
+    }
     /** The user settled an ambiguous match; the next init() returns this item */
     public choose(item: Hermidata): void {
         this.chosen = item;

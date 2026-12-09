@@ -173,7 +173,8 @@ class HermidataController {
 
         const movedTo = await resolveIdRedirect(base.id);
         const fresh = await getHermidataViaKey(movedTo ?? base.id);
-        if (!fresh || isSameValue(fresh, base)) return;
+        if (!fresh) return this.forgetDeletedItem();
+        if (isSameValue(fresh, base)) return;
 
         const before = structuredClone(this.hermidata.toJSON());
         const merged = new HermidataModel(mergeExternalChange(before, base, fresh));
@@ -197,6 +198,12 @@ class HermidataController {
         setElement<HTMLInputElement>('#previousChapter', el => el.textContent = String(this.hermidata.GetLatestReadChapter()));
         this.updateSeparateProminence();
         this.showItemState();
+    }
+    /** Deleted elsewhere: the form now describes a new item, so a save adds it instead of updating one that is gone */
+    private forgetDeletedItem(): void {
+        this.past.forget();
+        this.showItemState();
+        new WarningMessage('This item was deleted elsewhere. Saving adds it again as a new item.').sendMessage();
     }
     private updateIfUntouched(selector: string, before: string | undefined, after: string | undefined): void {
         setElement<HTMLInputElement>(selector, el => {

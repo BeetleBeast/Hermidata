@@ -29,4 +29,9 @@ export class IdbKeyStore implements KeyStore {
     async delete(kid: string): Promise<void> {
         await (await this.open()).delete(STORE, kid);
     }
+
+    /** Forgets every unlocked key on this device */
+    async clear(): Promise<void> {
+        await (await this.open()).clear(STORE);
+    }
 }

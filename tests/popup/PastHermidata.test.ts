@@ -149,4 +149,18 @@ describe('PastHermidata ambiguity', () => {
         past.choose(manga);
         expect((await past.init())?.id).toBe(manga.id);
     });
+
+    it('has no saved item once it was deleted elsewhere', async () => {
+        setStore(novel, manga);
+        const past = new PastHermidata(createCurrent('Solo Leveling', 'https://aggregator.com/solo-leveling/chapter-4'));
+        await past.init();
+        past.choose(manga);
+        await past.init();
+
+        past.forget();
+
+        expect(past.pastHermidata).toBeNull();
+        expect(past.isAmbiguous).toBe(false);
+        expect(past.isExactMatch).toBe(false);
+    });
 });
