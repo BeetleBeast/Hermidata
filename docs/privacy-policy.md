@@ -1,6 +1,6 @@
 # Hermidata privacy policy
 
-**Effective date:** 2026-12-04
+**Effective date:** 2026-12-10
 
 Hermidata is a browser extension for Chrome (and other Chromium-based browsers) and Firefox that tracks your
 reading and watching progress across novels, manga, anime and other serialized content.
@@ -71,6 +71,12 @@ Google Sheets saving is **off by default**. When you turn it on and save an entr
   sheet tab and update rows. It only works with the spreadsheet whose URL you entered in Settings.
 
 Google's own [privacy policy](https://policies.google.com/privacy) applies to that data.
+
+Hermidata's use of information received from Google APIs adheres to the
+[Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including
+the Limited Use requirements. Its use of user data also complies with the
+[Chrome Web Store User Data Policy](https://developer.chrome.com/docs/webstore/program-policies/), including the
+Limited Use requirements.
 
 ### 2.2 Your own WebDAV server (only if you choose it)
 
@@ -188,7 +194,7 @@ See [docs/sync.md](sync.md#encryption-optional) for details.
 | `identity` | Signing in to Google, only for Google Sheets saving |
 | `storage` | Your settings, sync choice and sign-in details (see [section 1](#1-what-hermidata-stores-and-where)) |
 | `notifications` | New-chapter notifications (if you turn them on) and sync warnings |
-| `cookies` | Firefox only: opening a saved page in the same container you're in, and keeping Hermidata's own pages out of containers. No cookies are read |
+| `cookies` | Firefox only (not requested on Chrome): opening a saved page in the same container you're in, and keeping Hermidata's own pages out of containers. No cookies are read |
 | `alarms` | Scheduling feed checks and sync in the background |
 | `declarativeNetRequestWithHostAccess` | Removing the extension `Origin` header from its own MangaUpdates requests (see [section 2.6](#26-title-lookups-anilist-and-mangaupdates-only-if-you-turn-them-on)) |
 | Access to all websites | Detecting feeds on the page you're on, downloading the feeds you follow, cover images, your WebDAV server |

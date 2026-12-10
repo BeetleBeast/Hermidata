@@ -6,9 +6,10 @@ Hermidata is a browser extension for Chromium-based browsers and Firefox. It can
 
 ## Installation
 
-Install Hermidata for Firefox 142 or newer from **[Firefox Add-ons](https://addons.mozilla.org/firefox/addon/hermidata/)**.
+- **Chrome, Edge, Brave and other Chromium-based browsers:** install it from the **[Chrome Web Store](https://chromewebstore.google.com/search/Hermidata)**.
+- **Firefox 142 or newer:** install it from **[Firefox Add-ons](https://addons.mozilla.org/firefox/addon/hermidata/)**.
 
-For Chromium-based browsers, build it from source: see [Development](#development).
+To build it yourself, see [Development](#development).
 
 ---
 
@@ -150,7 +151,7 @@ dist/        Generated build output (created by `npm run build`)
 | `bookmarks` | Create and manage browser bookmarks |
 | `tabs` | Read current tab URL and title |
 | `activeTab` | Access the active tab when you open Hermidata, even if you have restricted the extension's site access |
-| `cookies` | Read Firefox's cookie-store ID to open links in the same container in a new tab, and to keep Hermidata's own pages out of containers |
+| `cookies` | Firefox only (the Chrome package leaves it out): read Firefox's cookie-store ID to open links in the same container in a new tab, and to keep Hermidata's own pages out of containers |
 | `storage` | Persist settings and cache |
 | `identity` | Google OAuth authentication (Sheets sync only) |
 | `contextMenus` | Right-click save option |
@@ -192,7 +193,7 @@ Only needed to work on Google Sheets sync with a build whose redirect URL is not
 ```bash
 npm run dev        # watch mode - rebuilds on save, with source maps
 npm run build      # production build - minified, no source maps
-npm run package    # production build, then zip it into Zip-Files/HermidataV<version>.zip
+npm run package    # production build, then zip it into Zip-Files/ (a Firefox zip and a -chrome zip)
 npm run package:source  # zip the committed sources (git archive) for store review
 npm run typecheck  # type-check without building
 npm test -- --run  # run unit tests once (Vitest)
@@ -206,11 +207,11 @@ npm run sync:server  # local WebDAV server for trying sync (needs rclone), see d
 
 1. Set the new version in `manifest.json`, and set the same version in `package.json`.
 2. Run `npm run typecheck` and `npm test -- --run`.
-3. Run `npm run package`. The zip in `Zip-Files/` contains `manifest.json`, `LICENSE`, `dist/`, and `assets/icon/`. For a Firefox (AMO) upload, also commit and run `npm run package:source` and upload `Zip-Files/HermidataV<version>-source.zip` as the source code.
-4. Load the extracted zip in Chrome and Firefox and check that it works.
+3. Run `npm run package`. It writes two zips to `Zip-Files/`, both with `manifest.json`, `LICENSE`, `dist/`, and `assets/icon/`: `HermidataV<version>.zip` for Firefox and `HermidataV<version>-chrome.zip` for the Chrome Web Store, whose manifest leaves out what only Firefox uses (the `cookies` permission, `browser_specific_settings` and `background.scripts`) and the `author` string. For a Firefox (AMO) upload, also commit and run `npm run package:source` and upload `Zip-Files/HermidataV<version>-source.zip` as the source code.
+4. Load the extracted `-chrome` zip in Chrome and the other zip in Firefox, and check that both work.
 5. Open a pull request from `Development` into `main` using the release template (`?template=release.md`).
-6. After it merges, upload the zip and the source zip to Firefox Add-ons. The listing texts are in [docs/store-listing.md](docs/store-listing.md).
-7. Create a GitHub release for the version and attach the zip.
+6. After it merges, upload the `-chrome` zip to the Chrome Web Store, and the other zip and the source zip to Firefox Add-ons. The listing texts and the Chrome Web Store setup are in [docs/store-listing.md](docs/store-listing.md).
+7. Create a GitHub release for the version and attach both zips.
 
 ### Building from source (for store reviewers)
 
@@ -223,11 +224,11 @@ The extension's JavaScript is bundled and minified by Vite. To reproduce the sub
 ```bash
 npm ci
 npm run build      # writes the bundled extension to dist/
-npm run package    # builds again, then writes Zip-Files/HermidataV<version>.zip
+npm run package    # builds again, then writes both zips to Zip-Files/
 ```
 
 The build makes no network requests beyond `npm ci`, and gives byte-identical `dist/` output and zip on every run.
-The zip holds `manifest.json`, `LICENSE`, `dist/` (built from `scripts/` and `pages/`), and `assets/icon/`. It has no
+Each zip holds `manifest.json`, `LICENSE`, `dist/` (built from `scripts/` and `pages/`), and `assets/icon/`. It has no
 source maps, tests, or TypeScript sources. `npm run package:source` makes the source zip from the committed files with
 `git archive` (it leaves out `graphify-out/`, the generated code graph).
 
