@@ -1,4 +1,6 @@
-// Packages the built extension into Zip-Files/HermidataV<manifest version>.zip.
+// Packages the built extension into two zips:
+//   Zip-Files/HermidataV<manifest version>-firefox.zip         Firefox Add-ons
+//   Zip-Files/HermidataV<manifest version>-chrome.zip  Chrome Web Store: same files, Chrome-only manifest
 // Run through `npm run package`, which builds first. No dependencies: Node's zlib does the deflate and CRC-32.
 import { readFileSync, writeFileSync, mkdirSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
@@ -24,13 +26,23 @@ function listFiles(path) {
 const FIXED_TIME = 0;
 const FIXED_DAY = (0 << 9) | (1 << 5) | 1;
 
-function buildZip(paths) {
+// The Chrome Web Store rejects permissions an extension can't use, and Chrome flags keys it doesn't know. The
+// root manifest.json serves both browsers, so drop what only Firefox reads from the Chrome copy.
+function chromeManifest(manifest) {
+    const { browser_specific_settings, author, ...chrome } = manifest;
+    chrome.permissions = chrome.permissions.filter(permission => permission !== 'cookies'); // only for Firefox containers
+    delete chrome.background.scripts;                                                       // Chrome runs service_worker
+    return Buffer.from(JSON.stringify(chrome, null, 4) + '\n', 'utf8');
+}
+
+// `replaced` maps a path to the bytes to pack instead of the file on disk.
+function buildZip(paths, replaced = {}) {
     const locals = [];
     const centrals = [];
     let offset = 0;
 
     for (const path of paths) {
-        const data = readFileSync(join(root, path));
+        const data = replaced[path] ?? readFileSync(join(root, path));
         const deflated = deflateRawSync(data, { level: 9 });
         const stored = deflated.length >= data.length;   // deflate can grow tiny or already-compressed files
         const body = stored ? data : deflated;
@@ -82,16 +94,21 @@ function buildZip(paths) {
     return Buffer.concat([...locals, ...centrals, end]);
 }
 
-const { version } = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
+const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
 const files = INCLUDE.flatMap(listFiles)
     .map(path => path.split(sep).join('/'))
     .filter(path => !EXCLUDE.some(pattern => pattern.test(path)))
     .sort();
 
 const outDir = join(root, 'Zip-Files');
-const outFile = join(outDir, `HermidataV${version}.zip`);
 mkdirSync(outDir, { recursive: true });
-const zip = buildZip(files);
-writeFileSync(outFile, zip);
 
-console.log(`${relative(root, outFile)}: ${files.length} files, ${(zip.length / 1024).toFixed(1)} KiB`);
+function writeZip(name, replaced) {
+    const outFile = join(outDir, name);
+    const zip = buildZip(files, replaced);
+    writeFileSync(outFile, zip);
+    console.log(`${relative(root, outFile)}: ${files.length} files, ${(zip.length / 1024).toFixed(1)} KiB`);
+}
+
+writeZip(`HermidataV${manifest.version}-firefox.zip`);
+writeZip(`HermidataV${manifest.version}-chrome.zip`, { 'manifest.json': chromeManifest(manifest) });

@@ -76,6 +76,7 @@ Hermidata tracks your reading and watching progress for serialized content such 
 ## Permission justifications
 
 One entry per permission in `manifest.json`. Paste the text in quotes into the matching Chrome Web Store field.
+The Chrome package doesn't request `cookies`, so the dashboard has no field for it: that row is for AMO reviewers.
 
 | Permission | Justification | Code |
 | --- | --- | --- |
@@ -96,8 +97,7 @@ One entry per permission in `manifest.json`. Paste the text in quotes into the m
 
 Notes for you:
 
-- In Chrome, `cookieStoreId` doesn't exist, so `cookies` has no effect there. A Chrome reviewer may ask why it's
-  requested. The justification above says it's for Firefox.
+- In Chrome, `cookieStoreId` doesn't exist, so `tools/package.mjs` removes `cookies` from the Chrome manifest.
 - `activeTab` is mostly covered by `tabs` and the all-sites host permission. Reviewers sometimes flag that overlap.
 - `scripting` has no host list of its own. It relies on the all-sites host permission.
 
