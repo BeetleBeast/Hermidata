@@ -1,7 +1,7 @@
 # Hermidata store listing
 
 Ready-to-paste text for the Chrome Web Store and Firefox Add-ons (AMO), plus the review forms and checklists.
-Everything here matches the code as of version 0.30.0. Privacy policy: [privacy-policy.md](privacy-policy.md).
+Everything here matches the code as of version 0.30.1. Privacy policy: [privacy-policy.md](privacy-policy.md).
 
 ---
 
