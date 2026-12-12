@@ -1,8 +1,9 @@
-import { type Hermidata, type Settings } from "../../shared/types/index";
+import type { FilterSectionDefinition, Hermidata, RSSFilterOptionList, Settings } from "../../shared/types/index";
 import { markAsCombobox, markAsOption, setActiveOption } from "../../shared/utils/Accessibility";
 import { getElement, setElement } from "../../shared/utils/Selection";
 import { Sort } from "./Sort";
 import { AllSorts, filterClassName, filterName, REVERSED_SUFFIX } from "../../shared/constants";
+import { isSameValue } from "../../popup/core/externalChange";
 export class SortOption extends Sort {
 
     private allSearchableItems: Set<HTMLDivElement> = new Set();
@@ -10,9 +11,9 @@ export class SortOption extends Sort {
     private selectedIndex: number = -1;
     
     public async makeSortOptions(parent_section: HTMLElement): Promise<void> {
-        if (getElement('.mainContainerHeader')) return;
-
+        const header = getElement<HTMLDivElement>('.mainContainerHeader');
         const settings = await this.db.getSettings();
+        if (header) return this.updateFilterSections(header, settings);
         
         const mainContainer = this.CreateMainContainer(settings);
         parent_section.appendChild(mainContainer);
@@ -89,45 +90,49 @@ export class SortOption extends Sort {
         filterSection.inert = true;
         filterSection.setAttribute('aria-hidden', 'true');
 
-        // 1. sort
-        const SortSection = this.createFilterSection(filterName.Sort, AllSorts, filterClassName.Sort);
+        const sections = this.filterSectionDefinitions(settings).map(definition => this.createFilterSection(definition));
 
-        // 2. Type
-        const typeSection = this.createFilterSection(filterName.Type, settings.ContentTypesAndStatuses.TYPE_OPTIONS, filterClassName.Type);
-
-        // 3. Status
-        const statusSection = this.createFilterSection(filterName.Status, settings.ContentTypesAndStatuses.STATUS_OPTIONS, filterClassName.Status);
-        
-        // 3.5. novels Status filter
-        const novelStatusSection = this.createFilterSection(filterName.NovelStatus, settings.ContentTypesAndStatuses.NOVEL_STATUS_OPTIONS, filterClassName.NovelStatus);
-    
-        // 4. Source
-        const allSources = Array.from(new Set(Object.values(this.AllHermidata || {}).flatMap(item => item.meta.altSources).filter(Boolean)))
-            .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
-        const sourceSection = this.createFilterSection(filterName.Source, allSources, filterClassName.Source);
-
-        // 5. Tags
-        const allTags = Array.from(new Set(Object.values(this.AllHermidata || {}).flatMap(item => item.meta?.tags || [])))
-            .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
-        const tagSection = this.createFilterSection(filterName.Tag, allTags, filterClassName.Tag);
-
-        // 6. Dates
-        const allDates = this.generateDateFilterSection()
-        const dateSection = this.createFilterSection(filterName.Date, allDates, filterClassName.Date);
-        
         const firstRow = document.createElement('div');
         firstRow.className = 'filter-row-1';
-        firstRow.append(SortSection, typeSection, statusSection, novelStatusSection);
+        firstRow.append(...sections.slice(0, 4));
 
         const secondRow = document.createElement('div');
         secondRow.className = 'filter-row-2';
-        secondRow.append(sourceSection, tagSection, dateSection);
+        secondRow.append(...sections.slice(4));
 
         filterSection.append(firstRow, secondRow);
 
         return filterSection
     }
-    private createFilterSection(title: string, items: string[], className: string): HTMLDivElement {
+    /** The menus in the order they are shown, with the options the settings and the items offer now */
+    private filterSectionDefinitions(settings: Settings): FilterSectionDefinition[] {
+        const items = Object.values(this.AllHermidata || {});
+        const unique = (values: string[]) => Array.from(new Set(values))
+            .sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+        const { TYPE_OPTIONS, STATUS_OPTIONS, NOVEL_STATUS_OPTIONS } = settings.ContentTypesAndStatuses;
+
+        return [
+            { title: filterName.Sort, items: AllSorts, className: filterClassName.Sort },
+            { title: filterName.Type, items: TYPE_OPTIONS, className: filterClassName.Type },
+            { title: filterName.Status, items: STATUS_OPTIONS, className: filterClassName.Status },
+            { title: filterName.NovelStatus, items: NOVEL_STATUS_OPTIONS, className: filterClassName.NovelStatus },
+            { title: filterName.Source, items: unique(items.flatMap(item => item.meta.altSources).filter(Boolean)), className: filterClassName.Source },
+            { title: filterName.Tag, items: unique(items.flatMap(item => item.meta?.tags || [])), className: filterClassName.Tag },
+            { title: filterName.Date, items: this.generateDateFilterSection(), className: filterClassName.Date },
+        ];
+    }
+    /** The section outlives later data: swap in the menus whose options changed, the others stay as they are */
+    private updateFilterSections(header: HTMLDivElement, settings: Settings): void {
+        const offered = (section: HTMLDivElement) => section.querySelector<RSSFilterOptionList>('.rss-filter-list')?.filterItems;
+
+        for (const definition of this.filterSectionDefinitions(settings)) {
+            const shown = header.querySelector<HTMLDivElement>(`.${definition.className}`);
+            if (!shown) continue;
+            const fresh = this.createFilterSection(definition);
+            if (!isSameValue(offered(shown), offered(fresh))) shown.replaceWith(fresh);
+        }
+    }
+    private createFilterSection({ title, items, className }: FilterSectionDefinition): HTMLDivElement {
         const section = document.createElement('div');
         section.className = `filter-section ${className}`;
 
@@ -165,7 +170,7 @@ export class SortOption extends Sort {
 
         const innerList = document.createElement('div');
         innerList.className = 'rss-filter-list';
-        (innerList as HTMLDivElement & { filterItems: string[] }).filterItems = filterItems;
+        (innerList as RSSFilterOptionList).filterItems = filterItems;
 
         popover.append(this.createDialogHeader(title, filterItems.length, isSort));
         if (useLargePopover && !isSort) popover.append(this.createDialogSearch(title));
@@ -366,6 +371,7 @@ export class SortOption extends Sort {
 
     private generateDateFilterSection() {
             const allEntries = Object.values(this.AllHermidata || {});
+            this.amountOfYearBuckets = 0; // single years, as SortLogic matches them; a second build must not differ
             const yearBuckets = allEntries.map(entry => {
                 const dateStr = entry.meta?.originalRelease || entry.meta?.added || entry.meta?.updated;
                 return this.getYearBucket(dateStr);
