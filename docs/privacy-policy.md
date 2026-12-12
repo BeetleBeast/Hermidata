@@ -168,7 +168,7 @@ vendor only stores data it cannot read. The library on each device stays unencry
 - If you lose the passphrase and every recovery key, nobody can read the synced copy, including the developer.
   Your devices keep their own library.
 
-See [docs/sync.md](sync.md#encryption-optional) for details.
+See [the library sync guide](sync.md#encryption-optional) for details.
 
 ---
 

@@ -3,6 +3,11 @@
 Ready-to-paste text for the Chrome Web Store and Firefox Add-ons (AMO), plus the review forms and checklists.
 Everything here matches the code as of version 0.30.1. Privacy policy: [privacy-policy.md](privacy-policy.md).
 
+Live listings:
+
+- Chrome Web Store: https://chromewebstore.google.com/detail/hermidata/pdamdoiakmlbfeaiiebcjbpcmhhejfhg (extension ID `pdamdoiakmlbfeaiiebcjbpcmhhejfhg`)
+- Firefox Add-ons: https://addons.mozilla.org/firefox/addon/hermidata/
+
 ---
 
 ## Short description
@@ -81,7 +86,7 @@ The Chrome package doesn't request `cookies`, so the dashboard has no field for 
 | Permission | Justification | Code |
 | --- | --- | --- |
 | `contextMenus` | "Adds a 'Save to Hermidata' item to the right-click menu on links, so the user can save a chapter link without opening it. The user can turn it off in Settings." | `scripts/background/contextMenus.ts` |
-| `bookmarks` | "When the user turns on bookmark saving, Hermidata creates, updates and moves a browser bookmark for each saved entry, in folders the user chooses. It also reads bookmarks to import them into the library and to show whether the current page is already bookmarked." | `scripts/background/bookmarks.ts`, `scripts/background/state.ts`, `scripts/background/rssCache.ts` |
+| `bookmarks` | "When the user turns on bookmark saving, Hermidata creates, updates and moves a browser bookmark for each saved entry, in folders the user chooses. It also reads bookmarks to import them into the library." | `scripts/background/bookmarks.ts`, `scripts/background/rssCache.ts` |
 | `activeTab` | "Lets the popup read the title and URL of the tab the user is on when they open Hermidata, so it can detect the title and chapter to save." | `scripts/popup/core/currentTab.ts` |
 | `identity` | "Used only for the optional Google Sheets feature: it opens Google's sign-in page (launchWebAuthFlow) to get an access token for the spreadsheet the user entered." | `scripts/background/auth.ts` |
 | `storage` | "Stores the user's settings, sync choice, Google access token and interface state. Settings sync between the user's browsers through storage.sync, and the library does too if the user picks browser sync." | `scripts/shared/db/Storage.ts`, `scripts/shared/sync/BrowserSyncBackend.ts`, `scripts/shared/sync/syncConfig.ts`, `scripts/background/auth.ts` |
@@ -179,16 +184,16 @@ What's already in `assets/icon/`: `icon16.png` (16×16), `icon.png` (24×24), `i
 
 - [x] Store icon, 128×128 PNG: `assets/icon/icon128.png`. Chrome recommends a 96×96 artwork with 16px of
       transparent padding, so check that it looks right on a light and a dark background.
-- [ ] At least 1 screenshot (up to 5), **1280×800** or **640×400**, PNG or JPEG. Suggested: the popup save form on a
+- [x] At least 1 screenshot (up to 5), **1280×800** or **640×400**, PNG or JPEG. Suggested: the popup save form on a
       novel page, the Library, the Reading List, the RSS view with unread chapters, and the Library sync settings.
-- [ ] Small promo tile, **440×280**, PNG or JPEG (required).
+- [x] Small promo tile, **440×280**, PNG or JPEG (required).
 - [ ] Optional: marquee promo tile, 1400×560.
 
 ### Firefox Add-ons (AMO)
 
 - [x] Add-on icon: AMO takes it from the manifest icons, and `icon128.png` exists. AMO shows it at 64×64 and
       128×128.
-- [ ] Screenshots: at least 1 is recommended, PNG or JPEG. AMO shows them at 1280×800 (aspect ratio 1.6), so the
+- [x] Screenshots: at least 1 is recommended, PNG or JPEG. AMO shows them at 1280×800 (aspect ratio 1.6), so the
       Chrome screenshots can be reused.
 
 ---
@@ -200,20 +205,20 @@ Google shows users an "unverified app" warning, and the app is limited to 100 us
 Google Cloud Console under **Google Auth Platform** (OAuth consent screen) for client
 `10068474315-qegara9du372dg55gv3tur6keuegke4n`.
 
-- [ ] **App name and logo** match the store listing (Hermidata, `icon128.png`, which Google wants at 120×120).
-- [ ] **User support email** and **developer contact email**: `hermidata.support@gmail.com`.
-- [ ] **App homepage URL**, on a domain you own and have verified, that describes the app and links to the
+- [x] **App name and logo** match the store listing (Hermidata, `icon128.png`, which Google wants at 120×120).
+- [x] **User support email** and **developer contact email**: `hermidata.support@gmail.com`.
+- [x] **App homepage URL**, on a domain you own and have verified, that describes the app and links to the
       privacy policy. Use `https://hermidata.beetlebeast.eu/`.
-- [ ] **Privacy policy URL** (`https://hermidata.beetlebeast.eu/privacy-policy.html`), on the same verified domain, which must say how the app uses Google user data.
+- [x] **Privacy policy URL** (`https://hermidata.beetlebeast.eu/privacy-policy.html`), on the same verified domain, which must say how the app uses Google user data.
       [privacy-policy.md](privacy-policy.md) section 2.1 covers this.
-- [ ] **Authorized domains**: the homepage/policy domain (`beetlebeast.eu`), verified in Google Search
+- [x] **Authorized domains**: the homepage/policy domain (`beetlebeast.eu`), verified in Google Search
       Console.
-- [ ] **Scope justification** (draft below).
-- [ ] **Demo video** (YouTube, unlisted is fine). It should show the OAuth consent screen with the app name and
+- [x] **Scope justification** (draft below).
+- [x] **Demo video** (YouTube, unlisted is fine). It should show the OAuth consent screen with the app name and
       scope, in English, then the app using the scope: enter a spreadsheet URL in Settings → Account & Connection,
       save an entry from the popup, and the row appearing in the Sheet. Show the browser's address bar with the
       extension's redirect URL, so Google can match the client ID.
-- [ ] Consider whether `drive.file` (non-sensitive) could replace `spreadsheets`. It only gives access to files the
+- [x] Consider whether `drive.file` (non-sensitive) could replace `spreadsheets`. It only gives access to files the
       app created or the user opened with it, so it wouldn't work with an existing sheet the user pastes a URL for.
       This is the usual follow-up question from Google, and the justification below answers it.
 
