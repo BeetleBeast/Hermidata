@@ -317,32 +317,6 @@ map an entry id to its deletion time (epoch ms) and expire after `TombstoneTtlDa
 rejected as unreadable, entries without a string `id` are dropped, and tombstones that are not finite numbers are
 dropped.
 
-### Conflict rules
-
-Every device applies the same rules to the same two copies, so all of them end up with the same winner:
-
-1. **Edit against edit.** The copy with the later `meta.updated` wins. On equal times, the copy whose synced form
-   (the entry without its RSS cache, as JSON with packed timestamps) is larger as a string wins; identical copies
-   are not a conflict.
-2. **Edit against deletion.** A tombstone wins only when its time is strictly later than the edit's `meta.updated`.
-   On equal times the edit wins and the tombstone is dropped, so a tie never loses an entry.
-3. **Entries this device cannot read** (`prepareRemote` returns `null` or throws, e.g. a newer `HERMIDATA_VERSION`)
-   take part in the same rules. When one wins, it is kept in memory next to the snapshot it came from and published
-   again unchanged; a later local edit or deletion of that entry beats it under rules 1 and 2. It is never written
-   to this device's library.
-
-The times are the devices' own clocks (`meta.updated` is stamped by the editing device, a tombstone by the deleting
-device's `Date.now()`), so a device whose clock runs ahead wins more often than it should. There is no logical clock.
-
-### Sync status
-
-`syncStatus` (`{ ok, lastSyncAt }`) only says `ok: true` when the remote holds this device's library: a push wrote
-it, or the remote was reachable and already held all of it. A push returns one of `written`, `up-to-date`,
-`conflict` (retried), `too-big`, `unreadable` (incomplete or undecodable remote) or `locked` (no key); the last three
-record `ok: false`. `unreadable` and `locked` keep the push pending, so the next pull that can read the remote
-publishes it. A pull records `ok: false` while the remote cannot be read and while the library is too big to
-publish.
-
 **Encrypted**, the published string is an envelope instead:
 
 ```text
@@ -369,6 +343,32 @@ does what the published snapshot does (so turning encryption on or off on one de
 with nothing published it keeps doing what it last did. Without the key for that choice, it writes nothing.
 Because every encryption differs, the "cloud already holds this" check compares the decrypted plaintext and the
 header revision, not the stored string.
+
+### Conflict rules
+
+Every device applies the same rules to the same two copies, so all of them end up with the same winner:
+
+1. **Edit against edit.** The copy with the later `meta.updated` wins. On equal times, the copy whose synced form
+   (the entry without its RSS cache, as JSON with packed timestamps) is larger as a string wins; identical copies
+   are not a conflict.
+2. **Edit against deletion.** A tombstone wins only when its time is strictly later than the edit's `meta.updated`.
+   On equal times the edit wins and the tombstone is dropped, so a tie never loses an entry.
+3. **Entries this device cannot read** (`prepareRemote` returns `null` or throws, e.g. a newer `HERMIDATA_VERSION`)
+   take part in the same rules. When one wins, it is kept in memory next to the snapshot it came from and published
+   again unchanged; a later local edit or deletion of that entry beats it under rules 1 and 2. It is never written
+   to this device's library.
+
+The times are the devices' own clocks (`meta.updated` is stamped by the editing device, a tombstone by the deleting
+device's `Date.now()`), so a device whose clock runs ahead wins more often than it should. There is no logical clock.
+
+### Sync status
+
+`syncStatus` (`{ ok, lastSyncAt }`) only says `ok: true` when the remote holds this device's library: a push wrote
+it, or the remote was reachable and already held all of it. A push returns one of `written`, `up-to-date`,
+`conflict` (retried), `too-big`, `unreadable` (incomplete or undecodable remote) or `locked` (no key); the last three
+record `ok: false`. `unreadable` and `locked` keep the push pending, so the next pull that can read the remote
+publishes it. A pull records `ok: false` while the remote cannot be read and while the library is too big to
+publish.
 
 ### Per-device state (`storage.local`)
 
@@ -428,19 +428,3 @@ not, the conflict check is skipped rather than failed.
 Implement `SyncBackend`, add it to the `implementations` list in `sync.backend.test.ts` so it runs the contract,
 add a `kind` to `SyncBackendConfig` and a branch to `createBackend()`, then extend the settings card. Backends that
 need OAuth (Google Drive, Dropbox, OneDrive) are not planned unless requested.
-
-### Notes for the store listing and privacy policy
-
-- The `alarms` permission is used to check the WebDAV server for changes every 5 minutes.
-- There are no `optional_host_permissions`. The manifest's `host_permissions` (`*://*/*`, plus
-  `https://*.googleapis.com/*` for Sheets) already cover any WebDAV server. When the user clicks **Test
-  connection** or **Save and switch**, Hermidata calls `permissions.request()` for that one server's origin
-  (`<scheme>://<host>/*`, every port). The browser prompts only if that access is not granted yet, for example after
-  the user restricted the extension's site access or revoked it in Firefox; otherwise it resolves without a prompt.
-- No permission is specific to sync. `storage` holds the per-device config (URL, username, password in
-  `storage.local`) and browser sync (`storage.sync`).
-- Privacy policy: when the user configures a WebDAV server, the library is sent to that server and the
-  credentials are stored locally on the device. No data goes to the developer or any other third party.
-- Privacy policy: optional end-to-end encryption of the synced library (AES-256-GCM, key derived from a passphrase
-  on the user's devices). The passphrase and recovery keys never leave the device; the developer cannot recover
-  them.
