@@ -26,6 +26,15 @@ export type Filters = {
     sort: AllSortsType;
 }
 
+/** One menu of the RSS filter section: its heading, the options it offers and its class */
+export type FilterSectionDefinition = {
+    title: string;
+    items: string[];
+    className: string;
+}
+/** A menu's list element, which holds the options its rows are rendered from */
+export type RSSFilterOptionList = HTMLDivElement & { filterItems?: string[] };
+
 export interface FilterName {
     Sort: string,
     Type: string,

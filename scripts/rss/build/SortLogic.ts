@@ -1,11 +1,9 @@
-import type { Filters, NormalSortsType } from "../../shared/types/index";
+import type { Filters, NormalSortsType, RSSFilterOptionList } from "../../shared/types/index";
 import { getLastFilter, setLastFilter } from "../../shared/db/Storage";
 import { DEFAULT_SORT, REVERSED_SUFFIX, filterName } from "../../shared/constants";
 import { makeSortOption, makeTriStateOption } from "../../shared/utils/Accessibility";
 import { Sort } from "./Sort";
 import { renewListeners } from "../../shared/utils/Listeners";
-
-type RSSFilterOptionList = HTMLDivElement & { filterItems?: string[] };
 
 export class SortLogic extends Sort {
     private readonly entryFilterValues = new WeakMap<HTMLDivElement, Record<string, string[]>>();

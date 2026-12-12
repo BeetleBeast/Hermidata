@@ -230,6 +230,16 @@ describe('Tag Management', () => {
         expect(element('#tagMergeSelect1').value).toBe('three');
         expect(element('#tagMergeSelect2').value).toBe('one');
     });
+
+    it('lists every tag once while few are in use, including one no item has', async () => {
+        settings().TagManagement.tagColoring = { isekai: '#111111', unused: '#222222' };
+        store.hermidata = { a: { meta: { tags: ['isekai', 'action'] } } };
+        const section = new TagManagement();
+
+        await section.showStored();
+
+        expect(rowValues('#tagEditContainer')).toEqual(['isekai', 'unused', 'action']);
+    });
 });
 
 describe('Default Bookmark Inputs', () => {

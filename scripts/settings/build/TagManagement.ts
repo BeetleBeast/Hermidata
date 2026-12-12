@@ -93,8 +93,9 @@ export class TagManagement extends Build {
     private populateUpdateRemoveTagForm() {
         if (!this.tagEditContainer) return;
         this.tagEditContainer.innerHTML = "";
-        const allTagsUsed = this.allTagsUsed.size < 5 
-        ? Array.from( [...Object.keys(this.tagColoring).values(), ...this.allTagsUsed.values()])
+        // with few tags in use, also offer those that only have a colour. A tag in use has a colour too: once each
+        const allTagsUsed = this.allTagsUsed.size < 5
+        ? Array.from(new Set([...Object.keys(this.tagColoring), ...this.allTagsUsed.values()]))
         : Array.from(this.allTagsUsed.values());
         for ( const tag of allTagsUsed ) this.CreateEditAndRemoveDiv(this.tagEditContainer, tag);
 
