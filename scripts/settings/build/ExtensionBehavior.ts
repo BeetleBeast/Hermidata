@@ -2,6 +2,8 @@ import { DEFAULT_TOMBSTONE_TTL_DAYS, defaultSettings } from "../../shared/consta
 import { resolveAutoReadingList, resolveAutoSetStatusMode, resolveRssCheckInterval, resolveTombstoneTtlDays } from "../../shared/utils/SettingsValues";
 import { type AutoSetStatusMode, type KeyboardShortcutSettings, type MangaUpdatesFeedProgress, type NotificationTypes, type Settings } from "../../shared/types";
 import { getElement, setElement } from "../../shared/utils/Selection";
+import { PopupGuideStore } from "../../shared/db/Storage";
+import { logConsoleError } from "../../shared/utils/ErrorMessage";
 import {
     BROWSER_COMMAND_SHORTCUTS,
     DEFAULT_KEYBOARD_SHORTCUTS,
@@ -110,6 +112,7 @@ export class ExtensionBehavior extends Build {
     private bindEvents() {
         this.enableLightMode?.addEventListener("change", (e) => this.EnableLightMode(e));
         this.allowContextMenu?.addEventListener("change", (e) => this.AllowContextMenu(e));
+        getElement("#showPopupGuide")?.addEventListener("click", () => void this.showPopupGuideAgain());
 
         this.enableNotification?.addEventListener("change", (e) => this.EnableNotification(e));
 
@@ -170,6 +173,17 @@ export class ExtensionBehavior extends Build {
         const isDarkMode = settings.ExtensionBehaviour.EnableLightMode;
         setElement<HTMLInputElement>("#enableLightMode", el => el.checked = isDarkMode);
     }
+    /** The popup cannot be opened on a page from here, so it offers the guide the next time it is opened */
+    private async showPopupGuideAgain() {
+        try {
+            await PopupGuideStore.start();
+            this.temporaryStatus("The popup offers the guide the next time you open it.", "#popupGuideStatus", 5000);
+        } catch (error) {
+            logConsoleError('[Settings] could not restart the popup guide', error);
+            this.temporaryStatus("Could not restart the guide.", "#popupGuideStatus", 5000, 'var(--danger)');
+        }
+    }
+
     private setValueOptionContextMenu(settings: Settings) {
         const AllowContextMenu = settings.ExtensionBehaviour.AllowContextMenu;
         setElement<HTMLInputElement>("#AllowContextMenu", el => el.checked = AllowContextMenu);

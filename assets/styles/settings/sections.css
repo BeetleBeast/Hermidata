@@ -174,8 +174,11 @@
 .Extension_Behavior .sub > .setting + .setting {
     border-top: 1px solid var(--border);
 }
-.Extension_Behavior .setting-text label {
+.Extension_Behavior .setting-text label,
+.Extension_Behavior .setting-title {
     font-weight: 500;
+}
+.Extension_Behavior .setting-text label {
     cursor: pointer;
 }
 .Extension_Behavior .setting-text p {

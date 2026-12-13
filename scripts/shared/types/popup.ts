@@ -534,3 +534,38 @@ export interface PageTracking {
     /** Bookmark colour of the matching item */
     colour?: string;
 }
+
+/** Kept while the popup guide still has to be shown, with the step it is at: null until it was accepted */
+export type PopupGuideState = { step: number | null };
+
+export type GuideView = 'classic' | 'rss';
+/** What the guide's text box shows: its words and the labels of its buttons */
+export type GuideBubble = { title: string; text: string; count: string; hasBack: boolean; skip: string; next: string };
+/** Where the explanation sits, seen from what it explains */
+export type GuideSide = 'right' | 'left' | 'below' | 'above';
+/** A marker window of the popup */
+export type GuidePanel = 'menu' | 'add' | 'manager';
+/** Made-up state the guide puts on screen, so parts a new user cannot see yet can be shown */
+export type GuidePractice = 'same-title' | 'marker' | 'marker-form' | 'feed' | 'feed-found';
+/** One stop of the popup guide: what has to be on screen, what is highlighted, and what is said where */
+export type GuideStep = {
+    view: GuideView;
+    panel?: GuidePanel;
+    practice?: GuidePractice[];
+    targets: string[];
+    /** The highlighted part the explanation sits next to, when that is not all of them together */
+    anchor?: string;
+    side: GuideSide;
+    /** The button the user presses to go on */
+    press?: string;
+    title: string;
+    text: string;
+};
+/** What the guide needs the popup to do for it */
+export type GuideHost = {
+    showView: (view: GuideView) => unknown;
+    showPracticeMarker: () => void;
+    showPracticeFeed: () => unknown;
+};
+export type GuideSize = { width: number; height: number };
+export type GuideRect = GuideSize & { top: number; left: number };

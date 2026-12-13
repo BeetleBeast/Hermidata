@@ -1,5 +1,6 @@
 import { generateBookmarkId } from "../utils/StringOutput";
 import type { AllSortsType, AnyNovelStatus, AnyNovelType, AnyReadStatus, Bookmark, FilterClassName, FilterName, Hermidata, NormalSortsType, NovelStatus, NovelType, ReadStatus, RelatedWorkType } from "../types";
+import type { GuideStep } from "../types/popup";
 
 export const HERMIDATA_VERSION = 13;
 
@@ -162,3 +163,103 @@ export const makeDefaultBookmark = (AnyReadStatus: AnyReadStatus = 'Viewing', cu
     scrollPosition: 0,
     url: ''
 });
+
+/** The stops of the popup guide, in order. A step with `press` waits for that button; the others have Next */
+export const GUIDE_STEPS: GuideStep[] = [
+    { view: 'classic', targets: ['#title', '.chapter-container'], anchor: '.chapter-container', side: 'right', title: 'Title and chapter',
+        text: 'Hermidata reads these from the page you are on. Correct them here if it guessed wrong.' },
+    { view: 'classic', targets: ['#Type', '#status', '#NovelStatus'], side: 'below', title: 'Type and status',
+        text: 'Say what it is, where you are with it, and whether the story is still being released.' },
+    { view: 'classic', targets: ['.table-1-container'], side: 'above', title: 'Tags and notes',
+        text: 'Both are optional. Tags help you filter the Library later, notes are for anything you want to remember.' },
+
+    // markers
+    { view: 'classic', targets: ['#openBookmarkMenu'], press: '#openBookmarkMenu', side: 'right', title: 'Markers',
+        text: 'A marker keeps your place in a story. Press the marker button to open them.' },
+    { view: 'classic', panel: 'menu', targets: ['.bookmarkMenu'], anchor: '#bookmark-menu', side: 'right', title: 'Your markers',
+        text: 'Each marker keeps its own chapter. Press one to use it: the chapter field shows where it is, and Save moves it on. “Primary” is always there.' },
+    { view: 'classic', panel: 'menu', targets: ['#addNewBookmarkBtn-Menu'], press: '#addNewBookmarkBtn-Menu', anchor: '#bookmark-menu', side: 'right', title: 'Add a marker',
+        text: 'Handy for a reread. Press Add Marker.' },
+    { view: 'classic', panel: 'add', practice: ['marker-form'], targets: ['#bookmarkLabelInput', '#bookmarkChapterContainer'], anchor: '#bookmark-add-marker', side: 'right', title: 'Name it',
+        text: 'A name, a chapter, a note if you like and a colour. We filled in an example.' },
+    { view: 'classic', panel: 'add', practice: ['marker-form'], targets: ['#saveBookmarkBtn'], press: '#saveBookmarkBtn', anchor: '#bookmark-add-marker', side: 'right', title: 'Keep it',
+        text: 'Press Add Marker. This is practice, so nothing is stored.' },
+    { view: 'classic', panel: 'menu', practice: ['marker'], targets: ['.bookmarkMenu', '.bookmarkMenuBtn'], press: '.bookmarkMenuBtn', anchor: '#bookmark-menu', side: 'right',
+        title: 'There it is', text: '“Reread” joined the list. Press Marker Manager to change your markers.' },
+    { view: 'classic', panel: 'manager', practice: ['marker'], targets: ['#bookmarkMenuManager'], anchor: '#bookmark-manager', side: 'right', title: 'Marker manager',
+        text: 'Type over a name to rename it, press its icon for another colour, or remove it. “Primary” stays. Here it is only shown, not changed.' },
+    { view: 'classic', panel: 'manager', practice: ['marker'], targets: ['#cancelBookmarkMenuBtn'], press: '#cancelBookmarkMenuBtn', anchor: '#bookmark-manager', side: 'right', title: 'Close it',
+        text: 'Press × to close the manager.' },
+
+    // saving
+    { view: 'classic', targets: ['#save'], side: 'above', title: 'Save',
+        text: 'Saves this page to your library. When you already saved this story, it updates that item with the new chapter.' },
+    { view: 'classic', practice: ['same-title'], targets: ['#saveSeparate'], side: 'above', title: 'Save as separate item',
+        text: 'Two different stories can share a title, like a novel and its manga, or two series with the same name. '
+            + 'Save would then update the story you already have. This button keeps that one as it is and adds this page as a new item. '
+            + 'It only shows up when a saved item has the same title.' },
+
+    // RSS
+    { view: 'classic', targets: ['#HDRssBtn'], press: '#HDRssBtn', side: 'below', title: 'RSS',
+        text: 'New chapters are followed here. Press RSS.' },
+    { view: 'rss', practice: ['feed-found'], targets: ['#subscribeBtn'], side: 'below', title: 'Subscribe',
+        text: 'Lights up when the site has a feed to follow. Subscribing tells you when a new chapter is out.' },
+    { view: 'rss', practice: ['feed'], targets: ['#RSS-Notification'], side: 'below', title: 'Notifications',
+        text: 'New chapters of what you follow show up here. This one is an example.' },
+    { view: 'rss', practice: ['feed'], targets: ['#sort-RSS-entries', '#All-RSS-entries'], side: 'below', title: 'All saved items',
+        text: 'Everything you saved, with how far you are. Search by name or narrow the list down with filter. '
+            + 'Right-click an item to copy its title, clear its notification or unsubscribe.' },
+    { view: 'rss', practice: ['feed'], targets: ['#clear-notifications', '#openLibraryBtn', '#RSS-sync-Manual'], side: 'above', title: 'The bottom row',
+        text: 'Clear notifications marks the new chapters as seen. Open Library page shows your whole collection on its own page. '
+            + 'Feeds are checked on their own; Manual sync checks them right now.' },
+    { view: 'rss', practice: ['feed'], targets: ['#HDClassicBtn'], press: '#HDClassicBtn', side: 'below', title: 'Back to Classic',
+        text: 'Press Classic to go back.' },
+
+    { view: 'classic', targets: ['.openSettings'], side: 'left', title: 'Settings',
+        text: 'Change how Hermidata behaves. Under Extension Behavior you can run this guide again.' },
+];
+
+/** Asked before the popup guide starts */
+export const GUIDE_QUESTION = {
+    title: 'Do you want to start a guide?',
+    text: 'You press some of the buttons yourself, on made-up data, so nothing is saved. You can also start it later from Settings.',
+};
+
+/** The made-up marker the popup guide adds to the list */
+export const makePracticeMarker = (): Bookmark => ({
+    ...makeDefaultBookmark('Viewing', 3, [{ chapter: 3, at: new Date().toISOString() }]),
+    id: 'guide-practice-marker',
+    label: 'Reread',
+    color: '#c98bdb',
+    isPrimary: false,
+});
+
+/** The made-up item of the popup guide, with a chapter waiting in its feed */
+export const makePracticeItem = (): Hermidata => {
+    const item = makeDefaultHermidata('Manga', 'Viewing', 'Ongoing');
+    const marker = item.chapter.bookmarks[item.chapter.bookmarkInUse];
+    const released = new Date();
+    marker.current = 46;
+    item.id = 'guide-practice-item';
+    item.title = 'Example story';
+    item.source = 'example.com';
+    item.chapter.latest = 48;
+    item.rss = [{
+        id: 'guide-practice-feed',
+        title: 'Example story',
+        url: 'https://example.com/feed',
+        image: null,
+        domain: 'example.com',
+        lastFetched: released.toISOString(),
+        latestItem: {
+            id: 'guide-practice-chapter',
+            rawTitle: 'Example story chapter 48',
+            title: 'Example story',
+            link: 'https://example.com/chapter-48',
+            chapter: 48,
+            pubDate: released,
+            guid: 'guide-practice-chapter',
+        },
+    }];
+    return item;
+};

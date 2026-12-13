@@ -3,6 +3,7 @@ import { PastHermidata } from "../popup/core/Past";
 import type { Hermidata, RSSData, RssDOM } from "../shared/types/index";
 import type { HermidataModel } from "../shared/utils/HermidataSelector";
 import { getElement, setElement } from "../shared/utils/Selection";
+import { positionDiamondBatch, updatePolygons } from "./build/SetPositionSvg";
 import { BuildRSSController } from "./controller";
 import { getHermidataWithRssFromBackground, RSS_CHANGED_EVENT } from "./load";
 import { refreshNotificationSection } from "./build/feed";
@@ -50,6 +51,28 @@ export class RSS {
     constructor(hermidata: HermidataModel, allHermidata: Record<string, Hermidata>) {
         this.allHermidata = allHermidata;
         this.BuildRSS = new BuildRSSController(hermidata, allHermidata);
+    }
+
+    /**
+     * A made-up row in both lists, for the popup guide: only on screen, so nothing is saved. It is not one of the
+     * saved items, so it is left out of sorting and filtering, which look every row up there.
+     */
+    public async showPracticeItem(item: Hermidata): Promise<void> {
+        const notification = getElement<HTMLDivElement>("#RSS-Notification");
+        const allSec = getElement<HTMLDivElement>("#All-RSS-entries");
+        if (!notification || !allSec) return;
+
+        const row = `[data-hash-key="${item.id}"]`;
+        if (!notification.querySelector(row)) notification.appendChild(await this.BuildRSS.makeFeedItem({ [item.id]: item }));
+        if (!allSec.querySelector(row)) allSec.appendChild(await this.BuildRSS.makeFeedItem({ [item.id]: item }, true));
+        // the rows work progress out from the library, which the example is not in
+        const { current } = item.chapter.bookmarks[item.chapter.bookmarkInUse];
+        const progress = `${(current / item.chapter.latest! * 100).toPrecision(3)}%`;
+        document.querySelectorAll(`${row} .hermidata-item-progress`).forEach(element => element.textContent = progress);
+        refreshNotificationSection();
+        setElement<HTMLElement>(".empty-list-message", message => message.hidden = true, allSec);
+        updatePolygons();
+        positionDiamondBatch(Array.from(document.querySelectorAll<HTMLElement>('.hermidata-item')));
     }
 
     public openClassic(e?: PointerEvent) {

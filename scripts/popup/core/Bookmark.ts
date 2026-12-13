@@ -52,6 +52,8 @@ export class BookmarkController {
     private readonly markersPerPage = 6;
     private bookmarkMenuPage = 0;
     private bookmarkManagerPage = 0;
+    /** Made-up markers of the popup guide, listed next to the real ones. Not part of the item, so never saved */
+    private readonly practiceMarkers: Record<string, Bookmark> = {};
     private markerSort: 'updatedAt' | 'createdAt' | 'lastUsedAt' = 'updatedAt';
     private markerSortDirection: 'asc' | 'desc' = 'desc';
 
@@ -66,6 +68,12 @@ export class BookmarkController {
         this.imgBookmark!.style.fill = this.hermidata.chapter.bookmarks[this.hermidata.chapter.bookmarkInUse].color;
 
         this.bindEvents();
+    }
+    /** Lists a made-up marker, in an open marker window too */
+    public showPracticeMarker(marker: Bookmark): void {
+        this.practiceMarkers[marker.id] = marker;
+        if (this.bookmarkMenuContainer?.matches(':popover-open')) this.renderBookmarkMenu();
+        if (this.bookmarkMenuManagerContainer?.matches(':popover-open')) this.renderBookmarkMenuManager();
     }
     private bindEvents() {
         // add listener to open bookmark menu button
@@ -141,7 +149,7 @@ export class BookmarkController {
     private handleOutsideMarkerClick = (event: MouseEvent): void => {
         const target = event.target;
         if (!(target instanceof Element)) return new ConsoleMessage('target is not an Element', undefined, { consoleLevel: 'log' }).sendMessage();
-        if (target.closest('.markerPopover, #ColorPicker, [popovertarget]')) return;
+        if (target.closest('.markerPopover, #ColorPicker, [popovertarget], .popupGuide')) return;
         this.closeOtherMarkerPopovers();
         ColorPicker.hide();
     };
@@ -236,7 +244,7 @@ export class BookmarkController {
         return currentPage;
     }
     private getSortedMarkers(): [string, Bookmark][] {
-        return Object.entries(this.hermidata.chapter.bookmarks).sort(([, first], [, second]) => {
+        return Object.entries({ ...this.hermidata.chapter.bookmarks, ...this.practiceMarkers }).sort(([, first], [, second]) => {
             const firstDate = Date.parse(first[this.markerSort]) || 0;
             const secondDate = Date.parse(second[this.markerSort]) || 0;
             const dateDifference = this.markerSortDirection === 'asc' ? firstDate - secondDate : secondDate - firstDate;

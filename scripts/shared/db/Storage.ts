@@ -28,7 +28,7 @@ import { SettingsMigration } from '../migration/Settings';
 import { DEFAULT_TAGS, defaultSettings } from '../constants';
 import type { AllSortsType as LibraryAllSortsType } from '../../library/build/filter';
 import type { Filters as LibraryFilters } from '../../library/build/filterLogic';
-import type { HermidataImageSource, OnlyPlainHermidata } from '../types/popup';
+import type { HermidataImageSource, OnlyPlainHermidata, PopupGuideState } from '../types/popup';
 import type { LibraryViewMode } from '../types/library';
 
 
@@ -655,6 +655,40 @@ export async function setLastLibrarySortOption(lastSortOption: LibraryAllSortsTy
         return false;
     }
 }
+// ============================================================
+// Popup guide — storage.local: each device shows its own, so it is never synced
+// ============================================================
+
+const POPUP_GUIDE_KEY = 'popupGuide';
+
+export class PopupGuideStore {
+    /** Has the popup offer the guide the next time it is opened */
+    static start(): Promise<void> {
+        return PopupGuideStore.save({ step: null });
+    }
+
+    /** Where the guide is, or null when it is not waiting */
+    static async pending(): Promise<PopupGuideState | null> {
+        const stored = await ext.storage.local.get(POPUP_GUIDE_KEY);
+        const state = stored[POPUP_GUIDE_KEY] as Partial<PopupGuideState> | undefined;
+        if (!state) return null;
+        const { step } = state;
+        return { step: typeof step === 'number' && Number.isInteger(step) && step >= 0 ? step : null };
+    }
+
+    static saveStep(step: number): Promise<void> {
+        return PopupGuideStore.save({ step });
+    }
+
+    private static async save(state: PopupGuideState): Promise<void> {
+        await ext.storage.local.set({ [POPUP_GUIDE_KEY]: state });
+    }
+
+    static async finish(): Promise<void> {
+        await ext.storage.local.remove(POPUP_GUIDE_KEY);
+    }
+}
+
 // ============================================================
 // db Access
 // ============================================================
