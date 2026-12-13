@@ -163,6 +163,8 @@ export type {
 
     FilterName,
     FilterClassName,
+    FilterSectionDefinition,
+    RSSFilterOptionList,
     
 
     RssDOM,

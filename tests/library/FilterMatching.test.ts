@@ -83,6 +83,36 @@ describe('library filters match each value in its own section only', () => {
     });
 });
 
+describe('the saved star rating filter', () => {
+    /** The filter step a first build and a rebuild both run, with a new slider on the full range */
+    async function openWith(include: Record<string, string[]>) {
+        let range = { min: 0, max: 10 };
+        const slider = { getValue: () => range, setValue: (min: number, max: number) => { range = { min, max }; } };
+        const filters: Filters = { include, exclude: {}, sort: 'Alphabetical' };
+        const logic = Object.assign(Object.create(FilterLogic.prototype), {
+            filters,
+            selectedRange: { min: 0, max: 10 },
+            StarRatingRange: { range: slider },
+            applyFiltersSortAndSearchToEntries: () => {},
+        }) as { setStarRatingFilter(): Promise<void> };
+
+        await logic.setStarRatingFilter();
+        return { slider, filters };
+    }
+
+    it('is put back on the slider instead of being replaced by the full range', async () => {
+        const { slider, filters } = await openWith({ starRating: ['7', '8', '9'] });
+        expect(slider.getValue()).toEqual({ min: 7, max: 9 });
+        expect(filters.include.starRating).toEqual(['7', '8', '9']);
+    });
+
+    it('leaves the slider on the full range when none is saved', async () => {
+        const { slider, filters } = await openWith({});
+        expect(slider.getValue()).toEqual({ min: 0, max: 10 });
+        expect(filters.include.starRating).toHaveLength(11);
+    });
+});
+
 describe('the Release Date filter', () => {
     it('matches on the release date its options are built from, not the date added', () => {
         const item = makeItem('released', entry => {

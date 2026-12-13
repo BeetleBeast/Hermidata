@@ -239,6 +239,6 @@ export function handleLocalFilterReset(sendResponse: (r: unknown) => void): true
         if (ext.runtime.lastError) return logConsoleError(ext.runtime.lastError.message);
         if (result.lastFilter) ext.storage.local.remove('lastFilter');
     })
-    sendResponse({ status: 'ok' });
+    sendResponse({ success: true });
     return true;
 }

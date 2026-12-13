@@ -218,7 +218,9 @@ export class FilterLogic extends Sort {
     private async setStarRatingFilter() {
 
         const filters = this.filters;
-        // add the slider's value: the full range on a first build, the user's choice when it was rebuilt
+        // a new slider starts on the full range: put the saved one back first, or it would be replaced
+        const saved = filters.include["starRating"];
+        if (saved?.length) this.StarRatingRange.range?.setValue(Number(saved[0]), Number(saved.at(-1)));
         const stars = this.StarRatingRange.range?.getValue() ?? this.selectedRange;
         filters.include["starRating"] = this.addSubRange(stars.min, stars.max);
 
