@@ -36,7 +36,8 @@ A second IndexedDB database holds the encryption key, but only when you turn on 
   exports. We recommend an app password that you can revoke.
 - The **Google access token** and its expiry time, if you use Google Sheets (see below).
 - Sync status and encryption bookkeeping (for example, the header of the newest synced copy).
-- Interface state: your last filters, ID redirects after merges, and timestamps for background tasks.
+- Interface state: your last filters, ID redirects after merges, your progress in the popup guide, and timestamps
+  for background tasks.
 - Your settings, if this device is set to **This device only**.
 
 ### `storage.sync` (your browser account's sync storage)
