@@ -255,7 +255,7 @@ OPTIONAL FEATURES THAT CONTACT OTHER SERVICES (all off by default)
 HOW TO TEST
 1. Install the submitted package. (Building from source: npm ci, then npm run build, which writes dist/. The manifest at the project root points into dist/.)
 2. Open a chapter page of any web novel or manga site.
-3. Click the Hermidata toolbar icon (or press Alt+Shift+H). The title and chapter are filled in from the page. Click Save.
+3. Click the Hermidata toolbar icon (or press Alt+Shift+H). The first time, the popup asks whether to start a guide: choose No to go straight to the form, or Yes for a walk through the popup on made-up data. The title and chapter are filled in from the page. Click Save.
 4. Open the Library (Alt+Shift+L) to see the entry. The toolbar icon changes on that page to show it's saved.
 5. RSS: on a site with an RSS feed, open the popup's RSS view (Alt+Shift+F) and subscribe the entry to the feed.
 6. Right-click a chapter link and choose "Save to Hermidata" to save it without opening it.
