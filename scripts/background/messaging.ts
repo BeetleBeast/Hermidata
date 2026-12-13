@@ -1,6 +1,6 @@
 import { debugLog } from "../shared/utils/Log";
 import { ext } from "../shared/utils/BrowserCompat"
-import { getSettings } from "../shared/db/Storage"
+import { PopupGuideStore } from "../shared/db/Storage"
 import { countBookmarkRenames, renameBookmarks, updateCurrentBookmarkAndIcon } from "./bookmarks"
 import { checkFeedsForUpdates, handleGetLastSync, handleReloadRss } from "./feeds"
 import { handleBuildAndSaveRawFeeds, handleGetAllPossiblePaths, handleGetRSS, handleInvalidateRSS, handleLocalFilterReset, handleRefreshRssBadge, handleSaveNovel, handleStorageCall } from "./rssCache"
@@ -63,16 +63,12 @@ export function initInstalled() {
     ext.runtime.onInstalled.addListener(whenReady(async details => {
         checkFeedsForUpdates();
 
-        const settings = await getSettings();
-
         if (details.reason === "install") {
-            // Open settings on first install to fix bug from V?
-            if (!settings) ext.runtime.openOptionsPage();
+            // a new user is walked through the popup the first time they open it
+            await PopupGuideStore.start();
         } else if (details.reason === "update") {
             const thisVersion = ext.runtime.getManifest().version;
             debugLog(`Updated to version ${thisVersion}`);
-            // open settings after an update to fix bug from V?
-            if (!settings) ext.runtime.openOptionsPage();
         }
     }));
     ext.runtime.onStartup.addListener(whenReady(() => {

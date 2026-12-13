@@ -52,6 +52,8 @@ No account is needed. To build it yourself, see [Development](#development).
 2. Click the Hermidata icon (or press `Alt+Shift+H`). Hermidata fills in the title and chapter from the page.
 3. Adjust the type, status, tags, or notes if needed, and click **Save**.
 
+The first time you open the popup after installing, Hermidata offers a short guide to it. It uses made-up data, so nothing is saved. You can start it again later with **Settings → Extension Behavior → Show the guide again**.
+
 The entry goes to your local library, and to browser bookmarks or Google Sheets if you turned those on in Settings. Next time you open that title, the toolbar icon shows whether you are on a new chapter or the one you saved.
 
 To follow new chapters, open the popup's **RSS** tab on the title's site and use **Subscribe** to link its feed.

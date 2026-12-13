@@ -3,7 +3,7 @@ import { ErrorMessage, logConsoleError, WarningMessage } from "../../shared/util
 
 import { ext } from '../../shared/utils/BrowserCompat';
 import { generateHermidataHash } from '../../shared/utils/StringOutput';
-import { type AnyNovelStatus, type AnyNovelType, type AnyReadStatus, type CurrentTab, type Hermidata, type Settings } from '../../shared/types/index';
+import { type AnyNovelStatus, type AnyNovelType, type AnyReadStatus, type Bookmark, type CurrentTab, type Hermidata, type Settings } from '../../shared/types/index';
 import { getElement, setElement } from '../../shared/utils/Selection';
 import { PastHermidata } from '../core/Past';
 import { RSS } from '../../rss/main';
@@ -23,6 +23,8 @@ import { PartialSaveError } from "../../shared/utils/dedicatedErrors";
 import { shortcutEventListener } from "../core/shortcuts";
 import { initTheme } from "../../shared/utils/Theme";
 import { revealClassic, setClassicLoading } from "../frontend/classicLoading";
+import { PopupGuide } from "../frontend/guide";
+import { makePracticeItem, makePracticeMarker } from "../../shared/constants";
 import { setSubscribableHint } from "../frontend/subscribableHint";
 import { hasOpenOverlay, onDataChanged } from "../../shared/db/changes";
 import { getHermidataViaKey, resolveIdRedirect } from "../../shared/db/Storage";
@@ -71,6 +73,14 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     void controller.showSubscribableHint();
 
+    // new users are walked through the popup; it is extra, so a failure is only logged
+    const guide = new PopupGuide({
+        showView: view => view === 'rss' ? controller.showRSS() : controller.showClassic(),
+        showPracticeMarker: () => controller.showPracticeMarker(makePracticeMarker()),
+        showPracticeFeed: () => controller.RSS?.showPracticeItem(makePracticeItem()),
+    });
+    void guide.startIfPending().catch(error => logConsoleError('[Guide] could not start', error));
+
     // After popup init — start quietly in the background
     await controller.RSS?.preloadRSS().catch(error => {
         new ErrorMessage("Could not prepare the RSS view.", undefined, {
@@ -84,7 +94,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     ext.runtime.sendMessage({ type: 'SYNC_REFRESH' }).catch(() => undefined);
 });
 
-document.addEventListener('keydown', async (e) => shortcutEventListener(e));
+// no shortcuts under the guide: it explains the controls, it does not use them
+document.addEventListener('keydown', async (e) => PopupGuide.isOpen ? undefined : shortcutEventListener(e));
 
 const db = new dbAccess();
 
@@ -209,6 +220,16 @@ class HermidataController {
         setElement<HTMLInputElement>(selector, el => {
             if (el.value === before && after !== undefined) el.value = after;
         });
+    }
+    /** The view is left alone when it is already the one shown: opening RSS again would rebuild it */
+    public async showRSS(): Promise<void> {
+        if (getElement('#HDRssBtn')?.getAttribute('aria-pressed') !== 'true') await this.RSS?.openRSS();
+    }
+    public showClassic(): void {
+        if (getElement('#HDRssBtn')?.getAttribute('aria-pressed') === 'true') this.RSS?.openClassic();
+    }
+    public showPracticeMarker(marker: Bookmark): void {
+        this.bookmarkSystem.showPracticeMarker(marker);
     }
     /** New, linked to a feed or not */
     private showItemState(): void {

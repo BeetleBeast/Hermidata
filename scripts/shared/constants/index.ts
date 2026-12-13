@@ -15,7 +15,12 @@ export {
     HERMIDATA_VERSION,
 
     makeDefaultHermidata,
-    makeDefaultBookmark
+    makeDefaultBookmark,
+
+    GUIDE_STEPS,
+    GUIDE_QUESTION,
+    makePracticeMarker,
+    makePracticeItem
 
 } from './popup';
 
