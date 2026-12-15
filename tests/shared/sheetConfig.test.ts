@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-    appendRange, classifySheetCheck, dataRange, DEFAULT_SHEET_NAME, extractSpreadsheetId, isValidGoogleSheetUrl,
-    resolveSheetName, rowRange,
+    appendRange, classifySheetCheck, DEFAULT_SHEET_NAME, idHeaderRange, extractSpreadsheetId, isValidGoogleSheetUrl,
+    resolveSheetName, rowRange, tableRange,
 } from '../../scripts/shared/sheets/sheetConfig';
 
 const ID = '1AbC-dEf_123';
@@ -43,14 +43,15 @@ describe('resolveSheetName', () => {
 });
 
 describe('ranges', () => {
-    it('start below the title row (row 2) and end at column H', () => {
-        expect(dataRange('Sheet1')).toBe("'Sheet1'!A2:H");
+    it('read the title row with the data, write data below it (row 2), and end at the id column I', () => {
+        expect(tableRange('Sheet1')).toBe("'Sheet1'!A1:I");
         expect(appendRange('Sheet1')).toBe("'Sheet1'!A2");
-        expect(rowRange('Sheet1', 7)).toBe("'Sheet1'!A7:H7");
+        expect(rowRange('Sheet1', 7)).toBe("'Sheet1'!A7:I7");
+        expect(idHeaderRange('Sheet1')).toBe("'Sheet1'!I1");
     });
     it('quote tab names with spaces and double any quote inside', () => {
-        expect(dataRange('My novels')).toBe("'My novels'!A2:H");
-        expect(rowRange("Dave's list", 3)).toBe("'Dave''s list'!A3:H3");
+        expect(tableRange('My novels')).toBe("'My novels'!A1:I");
+        expect(rowRange("Dave's list", 3)).toBe("'Dave''s list'!A3:I3");
     });
 });
 

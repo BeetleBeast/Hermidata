@@ -117,7 +117,7 @@ async function saveNovel(data: Hermidata, args: SaveTargetOptions): Promise<Save
     
     if (args.allowedSendSHeet) {
         try {
-            await writeToSheet(hermidata, args.statusIsDefault);
+            await writeToSheet(hermidata, args);
         } catch (err) {
             logConsoleError('[Background] Sheet write failed:', err);
             errors.push(`Sheet sync failed: ${err instanceof Error ? err.message : String(err)}`);

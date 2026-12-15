@@ -1,12 +1,14 @@
 import type { SheetCheck } from "../types";
 
 // Where Hermidata keeps its rows in the user's spreadsheet. Row 1 holds the column titles, so data starts on row 2,
-// and an entry spans the columns A to H (the eight fields of InputArraySheetType).
+// and an entry spans the columns A to I (the nine fields of InputArraySheetType). Column I holds the item's id and is hidden.
 
 export const DEFAULT_SHEET_NAME = 'Sheet1';
 export const SHEET_FIRST_DATA_ROW = 2;
 export const SHEET_FIRST_COLUMN = 'A';
-export const SHEET_LAST_COLUMN = 'H';
+export const SHEET_LAST_COLUMN = 'I';
+/** How many columns an entry spans ( A to I ) */
+export const SHEET_COLUMN_COUNT = 9;
 
 const SHEET_URL = /^https:\/\/docs\.google\.com\/spreadsheets\/d\/[a-zA-Z0-9-_]+/;
 const SHEET_ID = /\/d\/([a-zA-Z0-9-_]+)/;
@@ -29,9 +31,14 @@ function quotedTab(sheetName: string): string {
     return `'${sheetName.replaceAll("'", "''")}'`;
 }
 
-/** Every data row, e.g. `'Sheet1'!A2:H`. */
-export function dataRange(sheetName: string): string {
-    return `${quotedTab(sheetName)}!${SHEET_FIRST_COLUMN}${SHEET_FIRST_DATA_ROW}:${SHEET_LAST_COLUMN}`;
+/** The column titles and every data row, e.g. `'Sheet1'!A1:I`. */
+export function tableRange(sheetName: string): string {
+    return `${quotedTab(sheetName)}!${SHEET_FIRST_COLUMN}1:${SHEET_LAST_COLUMN}`;
+}
+
+/** The title cell of the id column, e.g. `'Sheet1'!I1`. */
+export function idHeaderRange(sheetName: string): string {
+    return `${quotedTab(sheetName)}!${SHEET_LAST_COLUMN}1`;
 }
 
 /** Where a new row is appended; Sheets finds the end of the table by itself. */
@@ -39,7 +46,7 @@ export function appendRange(sheetName: string): string {
     return `${quotedTab(sheetName)}!${SHEET_FIRST_COLUMN}${SHEET_FIRST_DATA_ROW}`;
 }
 
-/** One existing row, e.g. `'Sheet1'!A7:H7`. */
+/** One existing row, e.g. `'Sheet1'!A7:I7`. */
 export function rowRange(sheetName: string, rowIndex: number): string {
     return `${quotedTab(sheetName)}!${SHEET_FIRST_COLUMN}${rowIndex}:${SHEET_LAST_COLUMN}${rowIndex}`;
 }

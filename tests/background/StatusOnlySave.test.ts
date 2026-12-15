@@ -102,7 +102,8 @@ describe('the sheet row', () => {
     /** The sheet holds one row: the item as it was saved with this status */
     function sheetHolds(readStatus: string) {
         const row = item(readStatus).toInputArraySheetRow();
-        fetchMock.mockImplementation(async () => new Response(JSON.stringify({ values: [row] }), { status: 200 }));
+        const header = ['Title', 'Type', 'Chapter', 'URL', 'Status', 'Date', 'Tags', 'Notes', 'ID'];
+        fetchMock.mockImplementation(async () => new Response(JSON.stringify({ values: [header, row] }), { status: 200 }));
     }
 
     beforeEach(() => {
@@ -131,7 +132,7 @@ describe('the sheet row', () => {
     it('is left alone when the status is only the default of a context menu save', async () => {
         sheetHolds('Viewing');
 
-        await writeToSheet(item('Planned'), true);
+        await writeToSheet(item('Planned'), { statusIsDefault: true });
 
         expect(writes()).toHaveLength(0);
     });

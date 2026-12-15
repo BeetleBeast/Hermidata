@@ -3,15 +3,14 @@ import type { HermidataModel } from '../../scripts/shared/utils/HermidataSelecto
 
 const ID = '1AbC-dEf_123';
 const URL = `https://docs.google.com/spreadsheets/d/${ID}/edit`;
-const ROW = ['Title', 'Novel', 1, 'https://x/ch-1', 'Viewing', '2026-01-01', 'tag', 'note'];
+const HEADER = ['Title', 'Type', 'Chapter', 'URL', 'Status', 'Date', 'Tags', 'Notes', 'ID'];
+const ROW = ['Title', 'Novel', 1, 'https://x/ch-1', 'Viewing', '2026-01-01', 'tag', 'note', 'item-1'];
 
-const { getGoogleSheetURL, getSettings, shouldReplaceOrBlock } = vi.hoisted(() => ({
+const { getGoogleSheetURL, getSettings } = vi.hoisted(() => ({
     getGoogleSheetURL: vi.fn(),
     getSettings: vi.fn(),
-    shouldReplaceOrBlock: vi.fn(),
 }));
 vi.mock('../../scripts/shared/db/Storage', () => ({ getGoogleSheetURL, getSettings }));
-vi.mock('../../scripts/background/bookmarks', () => ({ shouldReplaceOrBlock }));
 const { getToken, clearToken } = vi.hoisted(() => ({ getToken: vi.fn(), clearToken: vi.fn() }));
 vi.mock('../../scripts/background/auth', () => ({ getToken, clearToken }));
 
@@ -19,7 +18,10 @@ import { handleVerifySheet, verifySheet, writeToSheet } from '../../scripts/back
 
 const fetchMock = vi.fn();
 const respond = (status: number, json: unknown) => fetchMock.mockResolvedValueOnce(new Response(JSON.stringify(json), { status }));
-const entry = { toInputArraySheetRow: () => ROW } as unknown as HermidataModel;
+const entryOf = (row: unknown[]) => ({ toInputArraySheetRow: () => [...row] }) as unknown as HermidataModel;
+const entry = entryOf(ROW);
+/** The sheet as Google returns it: the title row, then the data rows */
+const table = (...rows: unknown[][]) => ({ values: [HEADER, ...rows] });
 const settingsWith = (sheetName?: string) => ({ AccountAndConnections: { spreadsheetUrl: URL, sheetName } });
 const calledUrl = (call: number) => decodeURIComponent(String(fetchMock.mock.calls[call][0]));
 
@@ -28,39 +30,36 @@ beforeEach(() => {
     vi.stubGlobal('fetch', fetchMock);
     getGoogleSheetURL.mockReset().mockResolvedValue(URL);
     getSettings.mockReset().mockResolvedValue(settingsWith('Sheet1'));
-    shouldReplaceOrBlock.mockReset();
     getToken.mockReset().mockResolvedValue('tok');
     clearToken.mockReset();
 });
 
 describe('writeToSheet', () => {
-    it('reads from row 2 down to column H and appends below the table', async () => {
-        respond(200, { values: [] });
+    it('reads the title row and the data down to column I, unformatted, and appends below the table', async () => {
+        respond(200, table());
         respond(200, {});
-        shouldReplaceOrBlock.mockReturnValue({ action: 'append' });
 
         await writeToSheet(entry);
 
-        expect(calledUrl(0)).toBe(`https://sheets.googleapis.com/v4/spreadsheets/${ID}/values/'Sheet1'!A2:H`);
+        expect(calledUrl(0)).toBe(`https://sheets.googleapis.com/v4/spreadsheets/${ID}/values/'Sheet1'!A1:I?valueRenderOption=UNFORMATTED_VALUE`);
         expect(calledUrl(1)).toContain(`/values/'Sheet1'!A2:append?valueInputOption=RAW`);
         expect(fetchMock.mock.calls[1][1].method).toBe('POST');
         expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ values: [ROW] });
     });
 
-    it('updates the matching row A..H', async () => {
-        respond(200, { values: [ROW] });
+    it('overwrites the row with the same id, columns A..I', async () => {
+        const olderChapter = ROW.map((cell, column) => column === 2 ? 0 : cell);
+        respond(200, table(['Other', 'Novel', 3, 'https://y/ch-3', 'Viewing', '2026-01-01', '', '', 'item-2'], olderChapter));
         respond(200, {});
-        shouldReplaceOrBlock.mockReturnValue({ action: 'replace', rowIndex: 5 });
 
         await writeToSheet(entry);
 
-        expect(calledUrl(1)).toContain(`/values/'Sheet1'!A5:H5?valueInputOption=RAW`);
+        expect(calledUrl(1)).toContain(`/values/'Sheet1'!A3:I3?valueInputOption=RAW`);
         expect(fetchMock.mock.calls[1][1].method).toBe('PUT');
     });
 
-    it('writes nothing when the entry is skipped', async () => {
-        respond(200, { values: [ROW] });
-        shouldReplaceOrBlock.mockReturnValue({ action: 'skip' });
+    it('writes nothing when the row already holds the entry', async () => {
+        respond(200, table(ROW));
 
         await writeToSheet(entry);
 
@@ -69,31 +68,28 @@ describe('writeToSheet', () => {
 
     it('uses the tab name from the settings, quoted', async () => {
         getSettings.mockResolvedValue(settingsWith('My novels'));
-        respond(200, { values: [] });
+        respond(200, table());
         respond(200, {});
-        shouldReplaceOrBlock.mockReturnValue({ action: 'append' });
 
         await writeToSheet(entry);
 
-        expect(calledUrl(0)).toContain(`/values/'My novels'!A2:H`);
+        expect(calledUrl(0)).toContain(`/values/'My novels'!A1:I`);
         expect(calledUrl(1)).toContain(`/values/'My novels'!A2:append`);
     });
 
     it('falls back to Sheet1 for settings saved before the tab name existed', async () => {
         getSettings.mockResolvedValue(settingsWith(undefined));
-        respond(200, { values: [] });
+        respond(200, table());
         respond(200, {});
-        shouldReplaceOrBlock.mockReturnValue({ action: 'append' });
 
         await writeToSheet(entry);
 
-        expect(calledUrl(0)).toContain(`'Sheet1'!A2:H`);
+        expect(calledUrl(0)).toContain(`'Sheet1'!A1:I`);
     });
 
     it('looks the spreadsheet up once per save, not once per request', async () => {
-        respond(200, { values: [] });
+        respond(200, table());
         respond(200, {});
-        shouldReplaceOrBlock.mockReturnValue({ action: 'append' });
 
         await writeToSheet(entry);
 
@@ -144,15 +140,58 @@ describe('verifySheet', () => {
     });
 });
 
+describe('the id column', () => {
+    const writes = () => fetchMock.mock.calls.filter(([, options]) => options.method !== 'GET');
+
+    it('gets its title and is hidden on the first save after it came', async () => {
+        respond(200, { values: [HEADER.slice(0, 8)] });
+        respond(200, {});
+        respond(200, { sheets: [{ properties: { sheetId: 0, title: 'Other' } }, { properties: { sheetId: 7, title: 'Sheet1' } }] });
+        respond(200, {});
+        respond(200, {});
+
+        await writeToSheet(entry);
+
+        expect(calledUrl(1)).toContain(`/values/'Sheet1'!I1?valueInputOption=RAW`);
+        expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({ values: [['ID']] });
+        expect(calledUrl(3)).toContain(`/spreadsheets/${ID}:batchUpdate`);
+        expect(JSON.parse(fetchMock.mock.calls[3][1].body).requests[0].updateDimensionProperties).toEqual({
+            range: { sheetId: 7, dimension: 'COLUMNS', startIndex: 8, endIndex: 9 },
+            properties: { hiddenByUser: true },
+            fields: 'hiddenByUser',
+        });
+        expect(calledUrl(4)).toContain(':append');
+    });
+
+    it('is left alone once it has its title', async () => {
+        respond(200, table());
+        respond(200, {});
+
+        await writeToSheet(entry);
+
+        expect(writes()).toHaveLength(1);
+    });
+
+    it('does not stop the save when hiding it fails', async () => {
+        respond(200, { values: [] });
+        respond(200, {});
+        respond(500, { error: { message: 'boom' } });
+        respond(200, {});
+
+        await writeToSheet(entry);
+
+        expect(calledUrl(3)).toContain(':append');
+    });
+});
+
 describe('a token Google rejects', () => {
     const authHeader = (call: number) => fetchMock.mock.calls[call][1].headers.Authorization;
 
     it('is cleared, and the write is retried once with a new sign-in', async () => {
         getToken.mockResolvedValueOnce('revoked').mockResolvedValueOnce('fresh');
         respond(401, { error: {} });
-        respond(200, { values: [] });
+        respond(200, table());
         respond(200, {});
-        shouldReplaceOrBlock.mockReturnValue({ action: 'append' });
 
         await writeToSheet(entry);
 

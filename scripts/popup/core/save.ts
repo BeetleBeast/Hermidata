@@ -30,6 +30,8 @@ export async function updateChapterProgress( hermidata: HermidataModel, pastProm
 
         // a found item keeps its own id, so it is updated in place instead of copied under a new key
         const saveKey = byId || past ? entry.id : key;
+        // the save targets get this item: a new one has no id yet, and the sheet keeps it to find the row again
+        if (!hermidata.id) hermidata.id = saveKey;
 
         const oldChapterNumber = entry.GetChapter(hermidata.chapter.bookmarkInUse) || entry.GetChapter();
         if (newChapterNumber >= oldChapterNumber) {

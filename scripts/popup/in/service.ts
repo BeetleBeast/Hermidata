@@ -29,8 +29,11 @@ export class HermidataService {
         this.pastPrompts = pastPrompts;
     }
 
-    /** Stores the progress, then sends it to the save targets; throws PartialSaveError when only a target failed */
-    public async saveHermidata(hermidata: HermidataModel): Promise<boolean> {
+    /**
+     * Stores the progress, then sends it to the save targets; throws PartialSaveError when only a target failed.
+     * previousId: the item's id before this save changed it ( a type change ), so the sheet finds its row
+     */
+    public async saveHermidata(hermidata: HermidataModel, previousId?: string): Promise<boolean> {
         this.hermidata = hermidata;
 
         // update hermidata with latest values
@@ -41,7 +44,7 @@ export class HermidataService {
         const allowedSendBookmark = this.settings.ExtensionBehaviour.SaveTarget.BrowserBookmark;
 
         const savedInStorage = await updateChapterProgress(this.hermidata, this.pastPrompts);
-        const failedTargets = await this.saveBookmarkOrAndSheet({allowedSendBookmark, allowedSendSHeet});
+        const failedTargets = await this.saveBookmarkOrAndSheet({allowedSendBookmark, allowedSendSHeet}, previousId);
 
         if (failedTargets.length === 0) return savedInStorage;
         if (savedInStorage) throw new PartialSaveError(failedTargets);
@@ -119,11 +122,12 @@ export class HermidataService {
         this.hermidata.PushHistory(chapter, new Date().toISOString());
     }
     /** The targets that failed, each as a message; empty when all saved */
-    private async saveBookmarkOrAndSheet(allowed: {allowedSendBookmark: boolean, allowedSendSHeet: boolean }): Promise<string[]> {
+    private async saveBookmarkOrAndSheet(allowed: {allowedSendBookmark: boolean, allowedSendSHeet: boolean }, previousId?: string): Promise<string[]> {
         if (!this.hermidata) throw new Error("Hermidata not initialized.");
         const saved = await this.executeSaveTargets(this.hermidata.toJSON(), {
             allowedSendSHeet: allowed.allowedSendSHeet,
-            allowedSendBookmark: allowed.allowedSendBookmark
+            allowedSendBookmark: allowed.allowedSendBookmark,
+            ...(previousId && previousId !== this.hermidata.id ? { previousId } : {}),
         });
         if (saved === true) return [];
 
