@@ -102,7 +102,7 @@ describe('the sheet row', () => {
     /** The sheet holds one row: the item as it was saved with this status */
     function sheetHolds(readStatus: string) {
         const row = item(readStatus).toInputArraySheetRow();
-        const header = ['Title', 'Type', 'Chapter', 'URL', 'Status', 'Date', 'Tags', 'Notes', 'ID'];
+        const header = ['Title', 'Type', 'Chapter', 'URL', 'Status', 'Date', 'Tags', 'Notes', 'Hermidata ID'];
         fetchMock.mockImplementation(async () => new Response(JSON.stringify({ values: [header, row] }), { status: 200 }));
     }
 

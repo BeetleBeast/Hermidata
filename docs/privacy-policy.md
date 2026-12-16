@@ -67,9 +67,10 @@ Google Sheets saving is **off by default**. When you turn it on and save an entr
 
 - **Sign-in:** Hermidata opens Google's sign-in page (`accounts.google.com`) through the browser's `identity` API
   and asks for the `https://www.googleapis.com/auth/spreadsheets` scope.
-- **Sheets API:** Hermidata sends the entry's row (title, type, chapter, URL, reading status, date, tags and notes) to
-  `sheets.googleapis.com` and reads the spreadsheet you entered. It uses that to check for duplicates, find the
-  sheet tab and update rows. It only works with the spreadsheet whose URL you entered in Settings.
+- **Sheets API:** Hermidata sends the entry's row (title, type, chapter, URL, reading status, date, tags, notes and
+  the item's Hermidata id, in a hidden column) to `sheets.googleapis.com` and reads the spreadsheet you entered. It
+  uses that to check for duplicates, find the sheet tab and update rows. "Link sheet rows" in Settings writes the ids
+  of your library items into the rows they match. It only works with the spreadsheet whose URL you entered in Settings.
 
 Google's own [privacy policy](https://policies.google.com/privacy) applies to that data.
 

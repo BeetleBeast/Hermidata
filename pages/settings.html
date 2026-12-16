@@ -54,12 +54,28 @@
                     <div class="spreadsheet-url-row">
                         <input type="text" id="spreadsheetTabName" placeholder="Sheet1" autocomplete="off" spellcheck="false" />
                     </div>
-                    <p class="field-hint">The tab at the bottom of the spreadsheet that entries are written to. Row 1 is kept for your column titles; entries go in columns A to H from row 2.</p>
+                    <p class="field-hint">The tab at the bottom of the spreadsheet that entries are written to. Row 1 is kept for your column titles; entries go in columns A to H from row 2, with each item's id in a hidden "Hermidata ID" column after them.</p>
                     <div class="spreadsheet-url-row">
                         <button id="saveSpreadsheetUrl" type="button">Save</button>
                         <button id="testSpreadsheetUrl" type="button" class="btn-ghost">Test connection</button>
                     </div>
                     <p id="statusSheetURL" role="status" aria-live="polite"></p>
+                </div>
+                <div class="account-connection-divider"></div>
+                <div id="sheetLinking" class="sheet-linking">
+                    <div>
+                        <h3>Link sheet rows</h3>
+                        <p>Writes each library item's id into its row, so saves always find the right row. Rows that match no item in the library (deleted, or lost) are listed here, to add back.</p>
+                    </div>
+                    <button id="linkSheetRows" type="button" class="btn-ghost">Link sheet rows</button>
+                    <p id="sheetLinkStatus" role="status" aria-live="polite"></p>
+                    <div id="sheetUnlinked" class="sheet-unlinked" hidden>
+                        <div class="sheet-unlinked-head">
+                            <p id="sheetUnlinkedCount"></p>
+                            <button id="restoreAllSheetRows" type="button">Add all to library</button>
+                        </div>
+                        <ul id="sheetUnlinkedList" class="sheet-unlinked-list"></ul>
+                    </div>
                 </div>
                 <div class="account-connection-divider"></div>
                 <div class="account-connection-logout">

@@ -416,6 +416,66 @@ nav {
     margin: 0;
 }
 
+.sheet-linking {
+    display: grid;
+    justify-items: start;
+    gap: 8px;
+    width: 100%;
+}
+
+.sheet-linking #linkSheetRows,
+.sheet-unlinked button {
+    margin: 0;
+}
+
+.sheet-linking #sheetLinkStatus[data-state="error"] {
+    color: var(--danger);
+}
+
+.sheet-unlinked {
+    display: grid;
+    gap: 8px;
+    width: 100%;
+}
+
+.sheet-unlinked-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.sheet-unlinked-list {
+    display: grid;
+    gap: 6px;
+    max-height: 320px;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+}
+
+.sheet-unlinked-list li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+
+/* a long title wraps instead of pushing the button out */
+.sheet-unlinked-list .sheet-row-text {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.sheet-unlinked-list li button {
+    flex-shrink: 0;
+}
+
 .spreadsheet-reminder {
     display: grid;
     justify-items: start;
