@@ -8,7 +8,6 @@ import { getTitleAndChapterFromUrl, isWebBookmark, TrimTitle } from "../shared/u
 import { FolderMapping } from "../settings/build/FolderMapping";
 import { HermidataModel } from "../shared/utils/HermidataSelector";
 import type { BookmarkFolderNode } from "../shared/types/settings";
-import { SHEET_FIRST_DATA_ROW } from "../shared/sheets/sheetConfig";
 import { bookmarkTitleValues, extractTitleFromFormattedBookmark, formatBookmarkTitle } from "../shared/utils/BookmarkTitle";
 
 let currentRequestId = 0;
@@ -37,7 +36,7 @@ export async function writeToBookmarks(hermidata: HermidataModel, statusIsDefaul
     const folderId = await findNestedFolder(folderPath.split('/').filter(Boolean), getFolderRootId());
     const statusChanged: ReadStatusChanged | undefined = statusIsDefault ? undefined : i => rows[i].parentId !== folderId;
 
-    const decision = shouldReplaceOrBlock(hermidata.toInputArraySheetRow(), rows, false, statusChanged);
+    const decision = shouldReplaceOrBlock(hermidata.toInputArraySheetRow(), rows, statusChanged);
     if (decision.action === "append") {
         await addBookmark(hermidata);
         debugLog("Added bookmark entry.");
@@ -126,45 +125,23 @@ async function replaceBookmark(hermidata: HermidataModel, decision: ShouldReplac
 
 
 
-export function shouldReplaceOrBlock(newEntry: InputArraySheetType, existingSheetRows: InputArraySheetType[], isSheet: true, statusChanged?: ReadStatusChanged): ShouldReplaceOrBlockReturn
-export function shouldReplaceOrBlock(newEntry: InputArraySheetType, existingBookmarksRows: chrome.bookmarks.BookmarkTreeNode[], isSheet: false, statusChanged?: ReadStatusChanged): ShouldReplaceOrBlockReturn
-export function shouldReplaceOrBlock(newEntry: InputArraySheetType, existingRows: chrome.bookmarks.BookmarkTreeNode[] | InputArraySheetType[], isSheet: boolean = true, statusChanged?: ReadStatusChanged): ShouldReplaceOrBlockReturn {
-    const [ title, chapter, url, date ] = [newEntry[0], newEntry[2], newEntry[3], newEntry[5]];
+/**
+ * What a save does to the browser bookmarks: move or update the bookmark of the same title when its chapter or folder
+ * changed, add one when there is none. The sheet decides for itself ( shared/sheets/sheetRows.ts ).
+ * The date is not compared: a bookmark shows none, and its `dateAdded` cannot be changed.
+ */
+export function shouldReplaceOrBlock(newEntry: InputArraySheetType, bookmarks: chrome.bookmarks.BookmarkTreeNode[], statusChanged?: ReadStatusChanged): ShouldReplaceOrBlockReturn {
+    const [ title, chapter, url ] = [newEntry[0], newEntry[2], newEntry[3]];
+    const trimmedTitle = TrimTitle.trimTitle(title, url).title;
 
-    const isSheetArray = (isSheet: boolean, _value: InputArraySheetType | chrome.bookmarks.BookmarkTreeNode): _value is InputArraySheetType => isSheet
+    for (let i = 0; i < bookmarks.length; i++) {
+        const { title: oldTitle, url: oldUrl, id } = bookmarks[i];
 
-    const returnExistingRowInfo = (existingRow: chrome.bookmarks.BookmarkTreeNode | InputArraySheetType, isSheet: boolean): { title: string, url: string | undefined, dateAdded: number | string | undefined, id: string | undefined } => {
-        const { title, url, dateAdded, id: id } = isSheetArray(isSheet, existingRow) 
-            ? {title: existingRow[0], url: existingRow[3], dateAdded: existingRow[5]} 
-            : existingRow
+        if (trimmedTitle !== TrimTitle.trimTitle(oldTitle, oldUrl ?? '').title) continue;
 
-        return { title, url, dateAdded, id: id }
-
-    }
-
-
-    for (let i = 0; i < existingRows.length; i++) {
-
-        const { title: oldTitle, url: oldUrl, dateAdded: oldDate, id: id } = returnExistingRowInfo(existingRows[i], isSheet)
-        
-        const ExactSameTitle = title.trim().toLowerCase() === oldTitle?.trim().toLowerCase();
-        
-        const SameTrimmedTitle = TrimTitle.trimTitle(title, url).title === TrimTitle.trimTitle(oldTitle, oldUrl ?? '').title;
-        
-        const oldChapterParsed = getTitleAndChapterFromUrl(oldUrl ?? '').chapter;
-        
-        
-        const isSame = isSheet ? ExactSameTitle : SameTrimmedTitle;
-
-        if (!isSame) continue;
-
-        const chapterChanged = chapter !== oldChapterParsed;
-
-        if (chapterChanged || statusChanged?.(i)) return { action: "replace", rowIndex: i + SHEET_FIRST_DATA_ROW, replacedURL: oldUrl, replaceID: id };
-        
-        else if (oldDate !== undefined && new Date(date).getTime() > new Date(oldDate).getTime()) return { action: "alert" };
-        
-        else return { action: "skip" };
+        const chapterChanged = chapter !== getTitleAndChapterFromUrl(oldUrl ?? '').chapter;
+        if (chapterChanged || statusChanged?.(i)) return { action: "replace", replacedURL: oldUrl, replaceID: id };
+        return { action: "skip" };
     }
 
     return { action: "append" };

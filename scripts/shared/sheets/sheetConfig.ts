@@ -1,12 +1,12 @@
 import type { SheetCheck } from "../types";
 
 // Where Hermidata keeps its rows in the user's spreadsheet. Row 1 holds the column titles, so data starts on row 2,
-// and an entry spans the columns A to H (the eight fields of InputArraySheetType).
+// and an entry spans the columns A to H. The item's id is in a hidden column found by its title: I, or the first free
+// column after it ( see findIdColumn in sheetRows.ts ).
 
 export const DEFAULT_SHEET_NAME = 'Sheet1';
 export const SHEET_FIRST_DATA_ROW = 2;
 export const SHEET_FIRST_COLUMN = 'A';
-export const SHEET_LAST_COLUMN = 'H';
 
 const SHEET_URL = /^https:\/\/docs\.google\.com\/spreadsheets\/d\/[a-zA-Z0-9-_]+/;
 const SHEET_ID = /\/d\/([a-zA-Z0-9-_]+)/;
@@ -29,9 +29,23 @@ function quotedTab(sheetName: string): string {
     return `'${sheetName.replaceAll("'", "''")}'`;
 }
 
-/** Every data row, e.g. `'Sheet1'!A2:H`. */
-export function dataRange(sheetName: string): string {
-    return `${quotedTab(sheetName)}!${SHEET_FIRST_COLUMN}${SHEET_FIRST_DATA_ROW}:${SHEET_LAST_COLUMN}`;
+/** The letter of a column ( A = 0 ), e.g. 8 → `I`, 26 → `AA`. */
+export function columnLetter(column: number): string {
+    let letter = '';
+    for (let n = column + 1; n > 0; n = Math.floor((n - 1) / 26)) {
+        letter = String.fromCharCode(65 + (n - 1) % 26) + letter;
+    }
+    return letter;
+}
+
+/** The whole tab: the column titles and every data row, in every column, so the id column is found wherever it is. */
+export function tableRange(sheetName: string): string {
+    return quotedTab(sheetName);
+}
+
+/** One cell ( column A = 0, rows from 1 ), e.g. the title cell of the id column `'Sheet1'!I1`. */
+export function cellRange(sheetName: string, column: number, rowIndex: number): string {
+    return `${quotedTab(sheetName)}!${columnLetter(column)}${rowIndex}`;
 }
 
 /** Where a new row is appended; Sheets finds the end of the table by itself. */
@@ -39,9 +53,9 @@ export function appendRange(sheetName: string): string {
     return `${quotedTab(sheetName)}!${SHEET_FIRST_COLUMN}${SHEET_FIRST_DATA_ROW}`;
 }
 
-/** One existing row, e.g. `'Sheet1'!A7:H7`. */
-export function rowRange(sheetName: string, rowIndex: number): string {
-    return `${quotedTab(sheetName)}!${SHEET_FIRST_COLUMN}${rowIndex}:${SHEET_LAST_COLUMN}${rowIndex}`;
+/** One existing row from column A to lastColumn ( A = 0 ), e.g. `'Sheet1'!A7:I7`. */
+export function rowRange(sheetName: string, rowIndex: number, lastColumn: number): string {
+    return `${quotedTab(sheetName)}!${SHEET_FIRST_COLUMN}${rowIndex}:${columnLetter(lastColumn)}${rowIndex}`;
 }
 
 /** Turns the Sheets API's answer for "can I open this spreadsheet?" into something the settings page can show. */

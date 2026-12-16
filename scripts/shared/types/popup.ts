@@ -268,7 +268,8 @@ export type SeparateProminenceState = {
 };
 
 export type InputArrayType = [string, AnyNovelType, number, string, AnyReadStatus, string, string[], string]
-export type InputArraySheetType = [string, AnyNovelType, number, string, AnyReadStatus, string, string, string]
+/** One sheet row, columns A to I; the last one ( I ) is the item's id, so a row is found even when another item has the same title */
+export type InputArraySheetType = [string, AnyNovelType, number, string, AnyReadStatus, string, string, string, string]
 
 
 
@@ -454,16 +455,15 @@ export type CurrentTab = {
 }
 
 export type ShouldBlockReturn = {
-    action: "skip" | "append" | "alert";
+    action: "skip" | "append";
 }
 export type ShouldReplaceReturn = {
     action: "replace";
-    rowIndex: number;
     replacedURL: string | undefined;
     replaceID: string | undefined;
 }
 export type  ShouldReplaceOrBlockReturn = ShouldBlockReturn | ShouldReplaceReturn;
-/** Whether the existing sheet row or bookmark at this index holds another read status than the save */
+/** Whether the existing bookmark at this index is in another folder ( read status and type ) than the save */
 export type ReadStatusChanged = (rowIndex: number) => boolean;
 
 
@@ -513,8 +513,13 @@ export type OnlyPlainHermidata = Only<Hermidata, HermidataModel>;
 export type SaveTargetOptions = {
     allowedSendSHeet: boolean;
     allowedSendBookmark: boolean;
-    /** The read status is a default, not picked for this item: on its own it changes nothing */
+    /**
+     * The values are the context menu defaults, not picked for this item ( its read status, type, tags and notes ):
+     * on their own they change nothing, and a sheet row keeps its own
+     */
     statusIsDefault?: boolean;
+    /** The item's id before this save changed it ( a type change re-keys the item ): its sheet row is under that id */
+    previousId?: string;
 };
 
 export type SaveNovelResponse = true | { success: false; errors: string[] };
