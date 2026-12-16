@@ -1,4 +1,4 @@
-import type { CurrentTab, Settings, OnlyPlainHermidata, SaveTargetOptions } from "../../shared/types";
+import type { CurrentTab, Hermidata, Settings, OnlyPlainHermidata, SaveTargetOptions } from "../../shared/types";
 
 import { ext } from "../../shared/utils/BrowserCompat";
 import { HermidataModel } from "../../shared/utils/HermidataSelector";
@@ -31,9 +31,10 @@ export class HermidataService {
 
     /**
      * Stores the progress, then sends it to the save targets; throws PartialSaveError when only a target failed.
-     * previousId: the item's id before this save changed it ( a type change ), so the sheet finds its row
+     * previous: the item as saved before this save ( its id and type change with a type change ), so the sheet finds its
+     * row and the bookmark is looked for in the folders of its old type too
      */
-    public async saveHermidata(hermidata: HermidataModel, previousId?: string): Promise<boolean> {
+    public async saveHermidata(hermidata: HermidataModel, previous?: Pick<Hermidata, 'id' | 'novelType'> | null): Promise<boolean> {
         this.hermidata = hermidata;
 
         // update hermidata with latest values
@@ -44,7 +45,7 @@ export class HermidataService {
         const allowedSendBookmark = this.settings.ExtensionBehaviour.SaveTarget.BrowserBookmark;
 
         const savedInStorage = await updateChapterProgress(this.hermidata, this.pastPrompts);
-        const failedTargets = await this.saveBookmarkOrAndSheet({allowedSendBookmark, allowedSendSHeet}, previousId);
+        const failedTargets = await this.saveBookmarkOrAndSheet({allowedSendBookmark, allowedSendSHeet}, previous);
 
         if (failedTargets.length === 0) return savedInStorage;
         if (savedInStorage) throw new PartialSaveError(failedTargets);
@@ -122,12 +123,13 @@ export class HermidataService {
         this.hermidata.PushHistory(chapter, new Date().toISOString());
     }
     /** The targets that failed, each as a message; empty when all saved */
-    private async saveBookmarkOrAndSheet(allowed: {allowedSendBookmark: boolean, allowedSendSHeet: boolean }, previousId?: string): Promise<string[]> {
+    private async saveBookmarkOrAndSheet(allowed: {allowedSendBookmark: boolean, allowedSendSHeet: boolean }, previous?: Pick<Hermidata, 'id' | 'novelType'> | null): Promise<string[]> {
         if (!this.hermidata) throw new Error("Hermidata not initialized.");
         const saved = await this.executeSaveTargets(this.hermidata.toJSON(), {
             allowedSendSHeet: allowed.allowedSendSHeet,
             allowedSendBookmark: allowed.allowedSendBookmark,
-            ...(previousId && previousId !== this.hermidata.id ? { previousId } : {}),
+            ...(previous?.id && previous.id !== this.hermidata.id ? { previousId: previous.id } : {}),
+            ...(previous?.novelType && previous.novelType !== this.hermidata.novelType ? { previousType: previous.novelType } : {}),
         });
         if (saved === true) return [];
 

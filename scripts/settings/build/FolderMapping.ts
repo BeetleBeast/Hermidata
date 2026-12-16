@@ -338,6 +338,15 @@ export class FolderMapping extends Build {
         return `${mapping.root}/${mapping.defaultPath}`;
     }
 
+    /**
+     * Every folder an item of these types can be in: one per read status of each type, then the default folder. In the
+     * order of the types, so a bookmark in a folder of the first type is found first.
+     */
+    public static foldersOfTypes( types: readonly string[], statuses: readonly string[], mapping: FolderMappingType ): string[] {
+        const folders = types.flatMap(type => statuses.map(status => FolderMapping.resolveFolder(type, status, mapping)));
+        return [...new Set([...folders, `${mapping.root}/${mapping.defaultPath}`])];
+    }
+
     private setFormulaOfFolderMapping(): void {
         if (!this.formulaOfFolderMapping || !this.formulaOfErrorFolderMapping) return
         this.formulaOfFolderMapping.textContent = "<Root>/<Novel Type>/<Read Status>/<page>";
