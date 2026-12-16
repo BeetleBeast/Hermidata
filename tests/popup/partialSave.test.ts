@@ -88,7 +88,7 @@ describe('HermidataService.saveHermidata to the save targets', () => {
         const page = createPage(4);
         page.id = storedId;
 
-        await new HermidataService(settings, recordTargets).saveHermidata(page, 'old-manga-id');
+        await new HermidataService(settings, recordTargets).saveHermidata(page, { id: 'old-manga-id', novelType: page.novelType });
 
         expect(sent[0]).toEqual({ id: storedId, previousId: 'old-manga-id' });
     });
@@ -97,7 +97,7 @@ describe('HermidataService.saveHermidata to the save targets', () => {
         const page = createPage(4);
         page.id = storedId;
 
-        await new HermidataService(settings, recordTargets).saveHermidata(page, storedId);
+        await new HermidataService(settings, recordTargets).saveHermidata(page, { id: storedId, novelType: page.novelType });
 
         expect(sent[0].previousId).toBeUndefined();
     });

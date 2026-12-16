@@ -1,6 +1,6 @@
 import { debugLog } from "../shared/utils/Log";
 import { browserApi, ext } from "../shared/utils/BrowserCompat";
-import type { InputArraySheetType, ReadStatusChanged, ShouldReplaceOrBlockReturn, ShouldReplaceReturn } from "../shared/types/index";
+import type { InputArraySheetType, ReadStatusChanged, SaveTargetOptions, Settings, ShouldReplaceOrBlockReturn, ShouldReplaceReturn } from "../shared/types/index";
 import { getAllHermidata, getSettings } from "../shared/db/Storage";
 import { getPageTracking } from "./fuzzy";
 import { updateIcon } from "./tabs";
@@ -24,11 +24,15 @@ export function getFolderRootId(): string {
     return isFirefox ? FOLDER_ROOT_ID.firefox : FOLDER_ROOT_ID.chromium;
 }
 
-export async function writeToBookmarks(hermidata: HermidataModel, statusIsDefault = false) {
-    const bookmarks = await searchValidBookmarks();
+export async function writeToBookmarks(hermidata: HermidataModel, options: Pick<SaveTargetOptions, 'statusIsDefault' | 'previousType'> = {}) {
+    const { statusIsDefault = false, previousType } = options;
     const settings = await getSettings();
     const titleFormat = settings.ExtensionBehaviour.BookmarkTitleFormat;
-    const rows: chrome.bookmarks.BookmarkTreeNode[] = bookmarks.filter(b => b.url);
+    // a context menu save has a default type, not the item's: its bookmark can be in the folders of any type
+    const types = statusIsDefault
+        ? [hermidata.novelType, ...settings.ContentTypesAndStatuses.TYPE_OPTIONS]
+        : [hermidata.novelType, ...(previousType ? [previousType] : [])];
+    const rows = await bookmarksInTypeFolders(types, hermidata.GetReadStatus(), settings);
     rows.forEach(b => b.title = extractTitleFromFormattedBookmark(b.title, titleFormat));
 
     // a bookmark holds its read status as the folder it is in; null: that folder does not exist yet
@@ -41,11 +45,27 @@ export async function writeToBookmarks(hermidata: HermidataModel, statusIsDefaul
         await addBookmark(hermidata);
         debugLog("Added bookmark entry.");
     } else if (decision.action === "replace") {
-        await replaceBookmark(hermidata, decision);
+        await replaceBookmark(hermidata, decision, statusIsDefault);
         debugLog("Replaced bookmark entry.");
     } else {
         debugLog("Skipping bookmark entry.");
     }
+}
+
+/**
+ * The bookmarks a save may update: those directly in the folders of these types ( see FolderMapping.foldersOfTypes ),
+ * not every bookmark in the browser, so a same-titled bookmark of another type or of the user's own is left alone.
+ * The folders of the first type come first.
+ */
+async function bookmarksInTypeFolders(types: readonly string[], status: string, settings: Settings): Promise<chrome.bookmarks.BookmarkTreeNode[]> {
+    const statuses = [...new Set([...settings.ContentTypesAndStatuses.STATUS_OPTIONS, status])];
+    const found = new Map<string, chrome.bookmarks.BookmarkTreeNode>();
+    for (const folder of FolderMapping.foldersOfTypes([...new Set(types)], statuses, settings.FolderMapping)) {
+        const folderId = await findNestedFolder(folder.split('/').filter(Boolean), getFolderRootId());
+        if (!folderId) continue;
+        for (const child of await getBookmarkChildren(folderId)) if (child.url) found.set(child.id, child);
+    }
+    return [...found.values()];
 }
 
 /** The browser bookmarks of saved items whose title is not what the format gives. */
@@ -93,7 +113,8 @@ async function addBookmark(hermidata: HermidataModel) {
         url: hermidata.GetUrl()
     });
 }
-async function replaceBookmark(hermidata: HermidataModel, decision: ShouldReplaceReturn) {
+/** keepFolder: the type and read status are context menu defaults, so the bookmark stays in the folder it is in */
+async function replaceBookmark(hermidata: HermidataModel, decision: ShouldReplaceReturn, keepFolder: boolean) {
     const { replacedURL: OldURL, replaceID: OldID } = decision;
     
     const settings = await getSettings();
@@ -104,15 +125,14 @@ async function replaceBookmark(hermidata: HermidataModel, decision: ShouldReplac
         return;
     }
 
-    const pathSegments = folderMapPath.split('/').filter(Boolean);
-
-    const finalFolderId: string = await createNestedFolders(pathSegments);
+    // the bookmark the decision picked, if it is still there and still on the URL it was picked by;
+    // not any bookmark with that URL, which can be one of the user's own elsewhere
     const freshBookmarks = await searchValidBookmarks();
-    const bookmarkToUpdate = freshBookmarks.find(b => b.url === OldURL);
-    const bookmarkToUpdateTest = freshBookmarks.find(b => b.id === OldID);
-    if (bookmarkToUpdate && bookmarkToUpdateTest) {
+    const bookmarkToUpdate = freshBookmarks.find(b => b.id === OldID && b.url === OldURL);
+    if (bookmarkToUpdate) {
         // Move to new folder if needed
-        if (bookmarkToUpdate.parentId !== finalFolderId) {
+        const finalFolderId = keepFolder ? bookmarkToUpdate.parentId : await createNestedFolders(folderMapPath.split('/').filter(Boolean));
+        if (finalFolderId && bookmarkToUpdate.parentId !== finalFolderId) {
             await moveBookmark(bookmarkToUpdate.id, finalFolderId);
             debugLog("Moved bookmark to new folder");
         }

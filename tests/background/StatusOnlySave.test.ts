@@ -89,7 +89,7 @@ describe('the browser bookmark', () => {
     it('stays put when the status is only the default of a context menu save', async () => {
         await writeToBookmarks(item('Viewing'));
 
-        await writeToBookmarks(item('Planned'), true);
+        await writeToBookmarks(item('Planned'), { statusIsDefault: true });
 
         expect(folderOf(bookmark())).toBe('Viewing');
     });

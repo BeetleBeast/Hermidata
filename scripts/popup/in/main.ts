@@ -412,8 +412,8 @@ class HermidataController {
             // update settings ( add new tags if new added in UI )
             await this.updateSettings(settings);
 
-            // a type change gave the item a new id: the sheet row is still under the old one
-            const saved = await this.service?.saveHermidata(this.hermidata, this.past.pastHermidata?.id);
+            // a type change gave the item a new id and type: the sheet row and the bookmark are still under the old ones
+            const saved = await this.service?.saveHermidata(this.hermidata, this.past.pastHermidata);
 
             if (!this.Testing && saved) {
                 closeAfterSave = true;

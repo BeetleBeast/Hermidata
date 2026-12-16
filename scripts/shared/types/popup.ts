@@ -520,6 +520,8 @@ export type SaveTargetOptions = {
     statusIsDefault?: boolean;
     /** The item's id before this save changed it ( a type change re-keys the item ): its sheet row is under that id */
     previousId?: string;
+    /** The item's type before this save changed it: its browser bookmark is still in a folder of that type */
+    previousType?: AnyNovelType;
 };
 
 export type SaveNovelResponse = true | { success: false; errors: string[] };
