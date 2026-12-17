@@ -184,18 +184,6 @@ export type {
 
     DefaultChoice,
     Settings,
-    SheetProblem,
-    SheetCheck,
-    SheetRow,
-    SheetValues,
-    SheetIdColumn,
-    SheetRowMatch,
-    SheetWriteOptions,
-    SheetWriteDecision,
-    SheetUnlinkedRow,
-    SheetIdLink,
-    SheetLinkPlan,
-    SheetLinkReport,
 
     elementInput,
     elementMenu,
@@ -220,6 +208,21 @@ export type {
     LegacyAutoSetStatusSettings
 
 } from "./settings";
+
+export type {
+    SheetProblem,
+    SheetCheck,
+    SheetRow,
+    SheetValues,
+    SheetIdColumn,
+    SheetRowMatch,
+    SheetWriteOptions,
+    SheetWriteDecision,
+    SheetUnlinkedRow,
+    SheetIdLink,
+    SheetLinkPlan,
+    SheetLinkReport,
+} from "./sheets";
 
 export type {
 
