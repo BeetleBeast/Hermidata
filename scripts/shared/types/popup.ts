@@ -529,8 +529,8 @@ export type LinkPage = Pick<CurrentTab, 'pageTitle' | 'url'>;
 
 export type LinkPageProblem = 'unavailable' | 'redirected' | 'not-a-page' | 'no-title';
 
-/** What saving a link did. `unchanged`: the item is already at this chapter's or a later one */
-export type LinkSave = { hermidata: HermidataModel; outcome: 'added' | 'updated' | 'unchanged' };
+/** What saving a link did. `unchanged`: the title is already in the library; a link never updates an item */
+export type LinkSave = { hermidata: HermidataModel; outcome: 'added' | 'unchanged' };
 
 export type SaveNovelResponse = true | { success: false; errors: string[] };
 

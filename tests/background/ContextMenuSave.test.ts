@@ -124,23 +124,15 @@ describe('saving a link of an item in the library', () => {
         fake.saveTargets.mockClear();
     });
 
-    it('moves it to a later chapter and keeps its own status, tags and notes', async () => {
-        const notice = await saveLink('https://novels.com/solo-leveling/chapter-13', 'Solo Leveling Chapter 13');
-
-        expect(notice).toBe('Saved "Solo Leveling" at chapter 13.');
-        expect(items()).toHaveLength(1);
-        const [item] = items();
-        expect(item.getBookmark()).toMatchObject({ current: 13, readStatus: 'Viewing', url: 'https://novels.com/solo-leveling/chapter-13' });
-        expect(item.meta).toMatchObject({ tags: ['Favourite'], notes: 'my own note' });
-    });
-
     it.each([
+        ['a later chapter', 'https://novels.com/solo-leveling/chapter-13', 'Solo Leveling Chapter 13'],
+        ['the same chapter', 'https://novels.com/solo-leveling/chapter-12', 'Solo Leveling Chapter 12'],
         ['an earlier chapter', 'https://novels.com/solo-leveling/chapter-3', 'Solo Leveling Chapter 3'],
         ['its series page', 'https://novels.com/solo-leveling', 'Solo Leveling'],
     ])('changes nothing for %s', async (_name, url, title) => {
         const before = structuredClone(fake.library);
 
-        expect(await saveLink(url, title)).toBe('"Solo Leveling" is already saved at chapter 12, so nothing was changed.');
+        expect(await saveLink(url, title)).toBe('"Solo Leveling" is already in your library at chapter 12. Open the link to update it.');
         expect(fake.library).toEqual(before);
         expect(fake.saveTargets).not.toHaveBeenCalled();
     });

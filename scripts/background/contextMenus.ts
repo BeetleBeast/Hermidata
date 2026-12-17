@@ -62,8 +62,7 @@ function notifySaved({ hermidata, outcome }: LinkSave): void {
     const atChapter = chapter > 0 ? ` at chapter ${chapter}` : '';
     const messages: Record<LinkSave['outcome'], string> = {
         added: `Added "${hermidata.title}"${atChapter}.`,
-        updated: `Saved "${hermidata.title}"${atChapter}.`,
-        unchanged: `"${hermidata.title}" is already saved${atChapter}, so nothing was changed.`,
+        unchanged: `"${hermidata.title}" is already in your library${atChapter}. Open the link to update it.`,
     };
     new Message(messages[outcome], undefined, TOAST).sendMessage();
 }

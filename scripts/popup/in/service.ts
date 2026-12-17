@@ -80,28 +80,23 @@ export class HermidataService {
     }
 
     /**
-     * Saves a link without opening it: a new item gets the context menu defaults, a saved one only moves to the link's chapter.
-     * A link to an earlier chapter, or to no chapter ( a series page ), never takes progress away: nothing is written then.
+     * Adds the title of a link to the library without opening it, with the context menu defaults.
+     * A title that is already saved is left as it is: the user has not seen the page, so it says nothing about their progress.
      */
     public async saveLink(page: LinkPage): Promise<LinkSave> {
         const defaults = this.settings.DefaultBookmarkSettings.DefaultChoiceText_Menu;
-        const chapter = getChapterFromTitle(page.pageTitle, page.url) || 0;
         const candidate = HermidataModel.from(defaults.novelType, defaults.readStatus, defaults.novelStatus);
-        candidate.SetFromTab({ ...page, currentChapter: chapter });
+        candidate.SetFromTab({ ...page, currentChapter: getChapterFromTitle(page.pageTitle, page.url) || 0 });
 
         const past = await this.findCertainPast(candidate);
-        const saved = past.pastHermidata && new HermidataModel(past.pastHermidata);
-        if (saved && chapter < saved.GetChapter()) return { hermidata: saved, outcome: 'unchanged' };
+        if (past.pastHermidata) return { hermidata: new HermidataModel(past.pastHermidata), outcome: 'unchanged' };
 
-        if (saved) await candidate.SetPast(past);
-        else {
-            candidate.normalizeTags(defaults.tags);
-            candidate.id = (await createSeparateItem(candidate.title, page.url, candidate.novelType, defaults.notes)).id;
-            candidate.meta.notes = defaults.notes; // the sheet row is written from the candidate
-        }
+        candidate.normalizeTags(defaults.tags);
+        candidate.id = (await createSeparateItem(candidate.title, page.url, candidate.novelType, defaults.notes)).id;
+        candidate.meta.notes = defaults.notes; // the sheet row is written from the candidate
 
         if (!await this.saveHermidata(candidate, null, false)) throw new SaveFailedError();
-        return { hermidata: candidate, outcome: saved ? 'updated' : 'added' };
+        return { hermidata: candidate, outcome: 'added' };
     }
 
     /** Looks up the saved item of a page when there is no UI to ask in: throws rather than guess between items */

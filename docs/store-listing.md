@@ -258,7 +258,7 @@ HOW TO TEST
 3. Click the Hermidata toolbar icon (or press Alt+Shift+H). The first time, the popup asks whether to start a guide: choose No to go straight to the form, or Yes for a walk through the popup on made-up data. The title and chapter are filled in from the page. Click Save.
 4. Open the Library (Alt+Shift+L) to see the entry. The toolbar icon changes on that page to show it's saved.
 5. RSS: on a site with an RSS feed, open the popup's RSS view (Alt+Shift+F) and subscribe the entry to the feed.
-6. Right-click a chapter link and choose "Save to Hermidata" to save it without opening it.
+6. Right-click a chapter link of another title and choose "Save to Hermidata" to add it without opening it. A title that is already saved is not changed.
 No account or login is needed for any of the above. Google Sheets and WebDAV sync are optional and need the reviewer's own Google account or WebDAV server.
 ```
 
