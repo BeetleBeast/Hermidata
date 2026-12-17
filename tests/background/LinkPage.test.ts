@@ -3,21 +3,28 @@ import { LinkPageReader } from '../../scripts/background/linkPage';
 
 const LINK = 'https://manga.com/solo-leveling/chapter-12';
 
-type Page = { status?: number; type?: string | null; finalUrl?: string };
+type Page = { status?: number; type?: string | null; finalUrl?: string; home?: string };
 
-/** The site answers with this body; a real Response has no settable url, so it is defined on it */
-function siteAnswers(body: BodyInit | null, { status = 200, type = 'text/html; charset=utf-8', finalUrl = LINK }: Page = {}) {
-    const response = new Response(body, { status });
-    if (type) response.headers.set('content-type', type);
-    else response.headers.delete('content-type');
-    Object.defineProperty(response, 'url', { value: finalUrl });
-    const fetchMock = vi.fn(async (_url: string, _options?: RequestInit) => response);
+const pageTitled = (title: string) => `<!doctype html><html><head><title>${title}</title></head><body>text</body></html>`;
+
+/** The site answers with this body ( and its home page with another title ); a real Response has no settable url, so it is defined on it */
+function siteAnswers(body: BodyInit | null, { status = 200, type = 'text/html; charset=utf-8', finalUrl = LINK, home = pageTitled('Manga.com - Read manga') }: Page = {}) {
+    const answer = (content: BodyInit | null, url: string) => {
+        const response = new Response(content, { status });
+        if (type) response.headers.set('content-type', type);
+        else response.headers.delete('content-type');
+        Object.defineProperty(response, 'url', { value: url });
+        return response;
+    };
+    const fetchMock = vi.fn(async (url: string, _options?: RequestInit) => url === new URL(url).origin + '/' && url !== LINK ? answer(home, url) : answer(body, finalUrl));
     vi.stubGlobal('fetch', fetchMock);
     return fetchMock;
 }
-const pageTitled = (title: string) => `<!doctype html><html><head><title>${title}</title></head><body>text</body></html>`;
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+    vi.unstubAllGlobals();
+    LinkPageReader.forgetHomePages();
+});
 
 describe('LinkPageReader.read', () => {
     it('reads the page title and the address after redirects', async () => {
@@ -72,6 +79,7 @@ describe('LinkPageReader.read', () => {
         ['a file', 'PDF', { type: 'application/pdf' }, 'not-a-page'],
         ['a page without a title', '<html><body>hi</body></html>', {}, 'no-title'],
         ['a title that is only the site name', pageTitled('Manga.com'), {}, 'no-title'],
+        ['a title that every page of the site has ( it fills in the real one with a script )', pageTitled('MangaFire - Read Manga Online Free'), { home: pageTitled('MangaFire - Read Manga Online Free') }, 'no-title'],
         ['a title that is only a chapter number', pageTitled('Chapter 12'), {}, 'no-title'],
         ['a title that is read as only a season and episode', pageTitled('[Season 3] Ep. 100 | Tower of God'), {}, 'no-title'],
     ] as const)('refuses %s', async (_name, body, page, problem) => {
@@ -83,6 +91,22 @@ describe('LinkPageReader.read', () => {
         const url = 'https://manga.com/login-of-the-gods/chapter-2';
         siteAnswers(pageTitled('Login of the Gods Chapter 2'), { finalUrl: url });
         expect((await LinkPageReader.read(url)).pageTitle).toBe('Login of the Gods Chapter 2');
+    });
+
+    it('still accepts a page when the home page cannot be read', async () => {
+        vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+            if (url === LINK) return Object.defineProperty(new Response(pageTitled('Solo Leveling Chapter 12'), { headers: { 'content-type': 'text/html' } }), 'url', { value: LINK });
+            throw new TypeError('Failed to fetch');
+        }));
+        expect((await LinkPageReader.read(LINK)).pageTitle).toBe('Solo Leveling Chapter 12');
+    });
+
+    it('asks a site for its home page only once', async () => {
+        const fetchMock = siteAnswers(pageTitled('Solo Leveling Chapter 12'));
+        await LinkPageReader.read(LINK);
+        fetchMock.mockClear();
+        await LinkPageReader.read(LINK);
+        expect(fetchMock.mock.calls.map(call => call[0])).toEqual([LINK]);
     });
 
     it('refuses a site that does not answer', async () => {

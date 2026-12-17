@@ -21,7 +21,7 @@ export class LinkPageReader {
         try {
             const { url, html } = await this.download(link, abort.signal);
             const pageTitle = this.findTitle(html);
-            if (!this.namesAWork(pageTitle, url)) throw new LinkPageError(link, 'no-title');
+            if (!this.namesAWork(pageTitle, url) || await this.isSharedBySite(url, pageTitle, abort.signal)) throw new LinkPageError(link, 'no-title');
             return { url, pageTitle };
         } catch (error) {
             if (error instanceof LinkPageError) throw error;
@@ -42,6 +42,40 @@ export class LinkPageReader {
         const contentType = response.headers.get('content-type') ?? '';
         if (contentType && !/html/i.test(contentType)) throw new LinkPageError(link, 'not-a-page');
         return { url, html: await this.readHead(response, contentType) };
+    }
+
+    /** The title of each site's home page, kept for as long as the background runs */
+    private static readonly homeTitles = new Map<string, Promise<string | undefined>>();
+
+    public static forgetHomePages(): void {
+        this.homeTitles.clear();
+    }
+
+    /**
+     * A page that fills in its title with a script ( MangaFire ) is served with the title of the whole site, for every link.
+     * That title says nothing about the work, so it is not one. A home page that cannot be read says nothing either way.
+     */
+    private static async isSharedBySite(url: string, pageTitle: string, signal: AbortSignal): Promise<boolean> {
+        const { origin, pathname } = new URL(url);
+        if (pathname === '/') return false;
+
+        let home = this.homeTitles.get(origin);
+        if (!home) {
+            home = this.readHomeTitle(origin, signal);
+            this.homeTitles.set(origin, home);
+            void home.then(title => { if (title === undefined) this.homeTitles.delete(origin); }); // try again next time
+        }
+        return (await home)?.toLowerCase() === pageTitle.toLowerCase();
+    }
+
+    private static async readHomeTitle(origin: string, signal: AbortSignal): Promise<string | undefined> {
+        try {
+            const response = await fetch(`${origin}/`, { credentials: 'omit', signal });
+            if (!response.ok) return undefined;
+            return this.findTitle(await this.readHead(response, response.headers.get('content-type') ?? '')) || undefined;
+        } catch {
+            return undefined;
+        }
     }
 
     /** Redirected to a login or home page: what is there is not what the link was for */
