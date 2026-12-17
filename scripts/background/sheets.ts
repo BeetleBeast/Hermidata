@@ -2,8 +2,8 @@ import { debugLog } from "../shared/utils/Log";
 import { logConsoleError } from "../shared/utils/ErrorMessage";
 import { getAllHermidata, getGoogleSheetURL, getSettings, saveAllHermidata } from "../shared/db/Storage";
 import { appendRange, cellRange, classifySheetCheck, extractSpreadsheetId, resolveSheetName, rowRange, tableRange } from "../shared/sheets/sheetConfig";
-import { itemFromSheetRow, planSheetLinks } from "../shared/sheets/sheetLink";
-import { decideSheetWrite, findIdColumn, ID_COLUMN_TITLE } from "../shared/sheets/sheetRows";
+import { SheetLinks } from "../shared/sheets/sheetLink";
+import { SheetRows } from "../shared/sheets/sheetRows";
 import type { Hermidata, SaveTargetOptions, SheetCheck, SheetIdLink, SheetLinkPlan, SheetLinkReport, SheetRow, SheetUnlinkedRow, SheetValues } from "../shared/types/index";
 import type { HermidataModel } from "../shared/utils/HermidataSelector";
 import { clearToken, getToken } from "./auth";
@@ -82,7 +82,7 @@ async function writeRow(token: string, hermidata: HermidataModel, options: Pick<
     const idColumn = await ensureIdColumn(token, target, header, rows);
 
     const entry = hermidata.toInputArraySheetRow();
-    const decision = decideSheetWrite(rows, entry, idColumn, {
+    const decision = SheetRows.decideWrite(rows, entry, idColumn, {
         previousId: options.previousId,
         valuesAreDefault: options.statusIsDefault,
     });
@@ -95,7 +95,7 @@ async function writeRow(token: string, hermidata: HermidataModel, options: Pick<
         debugLog("Replaced sheet entry.");
     } else if (decision.action === "outOfLine") {
         throw new Error(`Row ${decision.rowIndex} of the sheet has the id of "${entry[0]}" but holds "${decision.rowTitle}", `
-            + `and "${entry[0]}" is on another row: the hidden "${ID_COLUMN_TITLE}" column no longer lines up with the rows `
+            + `and "${entry[0]}" is on another row: the hidden "${SheetRows.ID_COLUMN_TITLE}" column no longer lines up with the rows `
             + `(was a range sorted without it?). Nothing was written to the sheet.`);
     } else {
         debugLog("Skipping sheet entry.");
@@ -107,13 +107,13 @@ async function writeRow(token: string, hermidata: HermidataModel, options: Pick<
  * Hiding is only for looks: when it fails the save goes on.
  */
 async function ensureIdColumn(token: string, target: SheetTarget, header: SheetRow, rows: readonly SheetRow[]): Promise<number> {
-    const { column, isNew } = findIdColumn(header, rows);
+    const { column, isNew } = SheetRows.findIdColumn(header, rows);
     if (!isNew) return column;
 
     const range = encodeURIComponent(cellRange(target.sheetName, column, 1));
     await apiFetch(`${SHEETS_API}/${target.spreadsheetId}/values/${range}?valueInputOption=RAW`, token, {
         method: "PUT",
-        body: JSON.stringify({ values: [[ID_COLUMN_TITLE]] })
+        body: JSON.stringify({ values: [[SheetRows.ID_COLUMN_TITLE]] })
     });
     try {
         await hideColumn(token, target, column);
@@ -152,7 +152,7 @@ async function linkRows(token: string): Promise<SheetLinkPlan> {
     const { header, rows } = await readSheet(token, target);
     const idColumn = await ensureIdColumn(token, target, header, rows);
 
-    const plan = planSheetLinks(rows, idColumn, Object.values(await getAllHermidata()));
+    const plan = SheetLinks.plan(rows, idColumn, Object.values(await getAllHermidata()));
     if (plan.links.length) await writeIds(token, target, idColumn, plan.links);
     debugLog(`[Sheets] Linked ${plan.links.length} rows; ${plan.unlinked.length} match no item.`);
     return plan;
@@ -166,7 +166,7 @@ export async function restoreSheetRows(rows: readonly SheetUnlinkedRow[]): Promi
     const library = await getAllHermidata();
     const added = new Map<string, Hermidata>();
     for (const row of rows) {
-        const item = itemFromSheetRow(row);
+        const item = SheetLinks.itemFromRow(row);
         if (!library[item.id] && !added.has(item.id)) added.set(item.id, item);
     }
     await saveAllHermidata([...added.values()]);

@@ -39,7 +39,7 @@ export type SheetUnlinkedRow = {
     chapter: number;
     url: string;
     readStatus: string;
-    /** The row's date as ISO ( read by parseSheetDate ), or '' when its cell holds no date that could be read */
+    /** The row's date as ISO ( read by SheetLinks.parseDate ), or '' when its cell holds no date that could be read */
     date: string;
     tags: string;
     notes: string;

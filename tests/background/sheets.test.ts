@@ -282,7 +282,7 @@ describe('linking the sheet rows', () => {
         });
 
         it('does not add an item the library has by now', async () => {
-            const item = (await import('../../scripts/shared/sheets/sheetLink')).itemFromSheetRow(lost);
+            const item = (await import('../../scripts/shared/sheets/sheetLink')).SheetLinks.itemFromRow(lost);
             getAllHermidata.mockResolvedValue({ [item.id]: item });
             respond(200, table([...withoutId('Lost').slice(0, 8), item.id]));
             const respondReport = vi.fn();
