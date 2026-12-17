@@ -5,7 +5,7 @@ import { saveNovelDirect } from "./rssCache";
 import { AmbiguousItemError, LinkPageError, PartialSaveError, UnsureMatchError } from "../shared/utils/dedicatedErrors";
 import { HermidataService } from "../popup/in/service";
 import { getSettings } from "../shared/db/Storage";
-import { readLinkPage } from "./linkPage";
+import { LinkPageReader } from "./linkPage";
 import { ready, whenReady } from "./ready";
 
 export function initContextMenus() {
@@ -47,7 +47,7 @@ async function saveLink(link: string): Promise<void> {
         const settings = await getSettings();
         if (!settings.ExtensionBehaviour.AllowContextMenu) return;
 
-        const page = await readLinkPage(link);
+        const page = await LinkPageReader.read(link);
         const service = new HermidataService(settings, saveNovelDirect, { confirm: async () => false });
         notifySaved(await inTurn(() => service.saveLink(page)));
     } catch (error) {

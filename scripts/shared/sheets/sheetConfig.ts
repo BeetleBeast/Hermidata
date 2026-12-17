@@ -2,7 +2,7 @@ import type { SheetCheck } from "../types";
 
 // Where Hermidata keeps its rows in the user's spreadsheet. Row 1 holds the column titles, so data starts on row 2,
 // and an entry spans the columns A to H. The item's id is in a hidden column found by its title: I, or the first free
-// column after it ( see findIdColumn in sheetRows.ts ).
+// column after it ( see SheetRows.findIdColumn in sheetRows.ts ).
 
 export const DEFAULT_SHEET_NAME = 'Sheet1';
 export const SHEET_FIRST_DATA_ROW = 2;
