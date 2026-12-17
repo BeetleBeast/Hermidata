@@ -92,7 +92,7 @@ export async function runAction(option: MenuOption): Promise<void> {
     try {
         await option.action();
     } catch (error) {
-        new ErrorMessage(`Could not ${option.label.toLowerCase()}.`, undefined, {
+        new ErrorMessage(`Could not ${option.task ?? option.label.toLowerCase()}.`, undefined, {
             consoleLevel: 'error',
             details: [error]
         }).sendMessage();
