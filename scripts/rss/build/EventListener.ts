@@ -81,12 +81,12 @@ export class EventListener extends RssBuild {
             { label: "Copy title", action: () => this.copyTitle(target) },
             ...this.openMenuOptions(target),
             "separator",
-            { label: "pick element(s) to add as alt title", action: async () => await this.pickElement(target) },
-            { label: "add alt title", action: async () => await this.addAltTitle(target) },
+            { label: "Pick element(s) to add as alt title", action: async () => await this.pickElement(target) },
+            { label: "Add alt title", action: async () => await this.addAltTitle(target) },
             { label: "Rename", action: async () => await this.RenameItem(target) },
             ...(isRSSItem ? ["separator" as const, unsubscribe] : []),
             "separator",
-            { label: "delete", action: async () => await this.remove(target), danger: true },
+            { label: "Delete", action: async () => await this.remove(target), danger: true },
         ];
         const isNotification = this.getNotificationItem(target) !== undefined;
 
@@ -95,9 +95,9 @@ export class EventListener extends RssBuild {
     /** The ways to open an item, grouped so the menu stays short: its latest marker, a marker of choice, its overview page */
     private openMenuOptions(target: HTMLDivElement): MenuOptions[] {
         return [
-            { label: "Open latest marker", options: OPEN_LOCATIONS.map(({ label, location }) => ({ label, action: () => this.openMarker(target, location) })) },
-            { label: "Choose marker", options: OPEN_LOCATIONS.map(({ label, location }) => ({ label, options: this.markerOptions(target, location) })) },
-            { label: "Open overview page", options: OPEN_LOCATIONS.map(({ label, location }) => ({ label, action: () => this.openOverview(target, location) })) },
+            { label: "Open latest marker", options: OPEN_LOCATIONS.map(({ label, location }) => ({ label, task: `open latest marker ${label.toLowerCase()}`, action: () => this.openMarker(target, location) })) },
+            { label: "Choose marker", options: OPEN_LOCATIONS.map(({ label, location }) => ({ label, options: this.markerOptions(target, location, label) })) },
+            { label: "Open overview page", options: OPEN_LOCATIONS.map(({ label, location }) => ({ label, task: `open overview page ${label.toLowerCase()}`, action: () => this.openOverview(target, location) })) },
         ];
     }
     private getEntryFromTarget(target: HTMLDivElement | null): Hermidata | undefined {
@@ -113,19 +113,23 @@ export class EventListener extends RssBuild {
         return entry
     }
     /** One entry per marker of the item, each opening that marker at `location` */
-    private markerOptions(target: HTMLDivElement, location: OpenLocation): MenuOption[] {
+    private markerOptions(target: HTMLDivElement, location: OpenLocation, locationLabel: string): MenuOption[] {
         const entry = this.getEntryFromTarget(target);
         if (!entry) return [];
-        return Object.values(entry.chapter.bookmarks).map(marker => ({ label: marker.label, action: () => this.openMarker(target, location, marker.id) }));
+        return Object.values(entry.chapter.bookmarks).map(marker => ({
+            label: marker.label,
+            task: `open marker "${marker.label}" ${locationLabel.toLowerCase()}`,
+            action: () => this.openMarker(target, location, marker.id),
+        }));
     }
-    private copyTitle(target: HTMLDivElement | null) {
+    private async copyTitle(target: HTMLDivElement | null): Promise<void> {
         const item = this.getEntriesItem(target) || this.getNotificationItem(target);
         if (!item || !target) return;
         const nameClass = 'hermidata-item-title';
         if (item.dataset.searchable == 'true') {
             const title = item.querySelector(`.${nameClass}`)
             if (!title) throw new Error('title not found');
-            navigator.clipboard.writeText(title.textContent.trim());
+            await navigator.clipboard.writeText(title.textContent.trim());
         }
     }
     
@@ -253,9 +257,8 @@ export class EventListener extends RssBuild {
         newData.title = newTitle;
         newData.id = newKey;
     
-        // Add the old title as an altTitle
-        if (TrimmedTitle === newTitle) newData.meta.altTitles = Array.from( new Set([...(newData.meta.altTitles || []), TrimmedTitle]) );
-        else newData.meta.altTitles = Array.from( new Set([...(newData.meta.altTitles || []), oldData.title, TrimmedTitle]) );
+        // Keep the old title as an alt title, next to the new one
+        newData.SetMultipleAltTitles([oldData.title, TrimmedTitle]);
     
         // Save and clean up ( same key: only saved, nothing is removed )
         await this.db.moveHermidata(oldKey, newKey, newData.toJSON());

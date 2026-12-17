@@ -80,6 +80,9 @@ export type {
     CurrentTab,
     SaveTargetOptions,
     SaveNovelResponse,
+    LinkPage,
+    LinkPageProblem,
+    LinkSave,
     QueuedNovelSave,
 
     ShouldReplaceOrBlockReturn,
@@ -184,8 +187,6 @@ export type {
 
     DefaultChoice,
     Settings,
-    SheetProblem,
-    SheetCheck,
 
     elementInput,
     elementMenu,
@@ -210,6 +211,21 @@ export type {
     LegacyAutoSetStatusSettings
 
 } from "./settings";
+
+export type {
+    SheetProblem,
+    SheetCheck,
+    SheetRow,
+    SheetValues,
+    SheetIdColumn,
+    SheetRowMatch,
+    SheetWriteOptions,
+    SheetWriteDecision,
+    SheetUnlinkedRow,
+    SheetIdLink,
+    SheetLinkPlan,
+    SheetLinkReport,
+} from "./sheets";
 
 export type {
 

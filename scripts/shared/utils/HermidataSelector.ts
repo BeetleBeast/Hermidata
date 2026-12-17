@@ -526,11 +526,6 @@ export class HermidataModel implements Hermidata {
     Touch(): void {
         this.meta.updated = new Date().toISOString();
     }
-    SetDefaultContextMenuValues(date: string, tags: string[], notes: string ): void {
-        this.meta.updated = date;
-        this.meta.tags = tags;
-        this.meta.notes = notes;
-    }
     async SetPast(past: PastHermidata): Promise<boolean>;
     async SetPast(past: PastHermidata, bookmarkInUseId: string): Promise<boolean>;
     async SetPast(past: PastHermidata, bookmarkInUseId?: string): Promise<boolean> {
@@ -672,7 +667,7 @@ export class HermidataModel implements Hermidata {
     private normalizeTagsForSheet(dataArray: InputArrayType | InputArraySheetType): InputArraySheetType {
         const tags = (Array.isArray(dataArray[6]) ? dataArray[6].join(", ") : dataArray[6]);
         const localeDates = this.isoToLocal(dataArray[5]);
-        return [dataArray[0], dataArray[1], dataArray[2], dataArray[3], dataArray[4], localeDates, tags, dataArray[7]]
+        return [dataArray[0], dataArray[1], dataArray[2], dataArray[3], dataArray[4], localeDates, tags, dataArray[7], this.id]
     }
     private toInputArrayRow(): InputArrayType;
     private toInputArrayRow(bookmarkInUseId: string): InputArrayType;

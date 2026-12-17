@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-    appendRange, classifySheetCheck, dataRange, DEFAULT_SHEET_NAME, extractSpreadsheetId, isValidGoogleSheetUrl,
-    resolveSheetName, rowRange,
+    appendRange, classifySheetCheck, columnLetter, DEFAULT_SHEET_NAME, cellRange, extractSpreadsheetId, isValidGoogleSheetUrl,
+    resolveSheetName, rowRange, tableRange,
 } from '../../scripts/shared/sheets/sheetConfig';
 
 const ID = '1AbC-dEf_123';
@@ -43,14 +43,20 @@ describe('resolveSheetName', () => {
 });
 
 describe('ranges', () => {
-    it('start below the title row (row 2) and end at column H', () => {
-        expect(dataRange('Sheet1')).toBe("'Sheet1'!A2:H");
+    it('read the whole tab, write data below the title row (row 2), and end a row at the id column', () => {
+        expect(tableRange('Sheet1')).toBe("'Sheet1'");
         expect(appendRange('Sheet1')).toBe("'Sheet1'!A2");
-        expect(rowRange('Sheet1', 7)).toBe("'Sheet1'!A7:H7");
+        expect(rowRange('Sheet1', 7, 8)).toBe("'Sheet1'!A7:I7");
+        expect(rowRange('Sheet1', 7, 10)).toBe("'Sheet1'!A7:K7");
+        expect(cellRange('Sheet1', 8, 1)).toBe("'Sheet1'!I1");
+        expect(cellRange('Sheet1', 27, 14)).toBe("'Sheet1'!AB14");
     });
     it('quote tab names with spaces and double any quote inside', () => {
-        expect(dataRange('My novels')).toBe("'My novels'!A2:H");
-        expect(rowRange("Dave's list", 3)).toBe("'Dave''s list'!A3:H3");
+        expect(tableRange('My novels')).toBe("'My novels'");
+        expect(rowRange("Dave's list", 3, 8)).toBe("'Dave''s list'!A3:I3");
+    });
+    it('name columns past Z with two letters', () => {
+        expect([0, 7, 8, 25, 26, 51, 52, 701, 702].map(columnLetter)).toEqual(['A', 'H', 'I', 'Z', 'AA', 'AZ', 'BA', 'ZZ', 'AAA']);
     });
 });
 

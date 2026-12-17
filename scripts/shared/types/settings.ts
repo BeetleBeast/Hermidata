@@ -177,9 +177,3 @@ export interface ElementsWithInputAndMenu {
     input: elementInput;
     menu: elementInput;
 }
-export type SheetProblem = 'auth' | 'no-access' | 'not-found' | 'no-tab' | 'server' | 'network';
-
-/** The answer to "can Hermidata write to this spreadsheet and tab?". */
-export type SheetCheck =
-    | { ok: true; title: string }
-    | { ok: false; problem: SheetProblem; message: string };

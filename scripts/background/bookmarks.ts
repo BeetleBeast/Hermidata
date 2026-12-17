@@ -1,6 +1,6 @@
 import { debugLog } from "../shared/utils/Log";
 import { browserApi, ext } from "../shared/utils/BrowserCompat";
-import type { InputArraySheetType, ReadStatusChanged, ShouldReplaceOrBlockReturn, ShouldReplaceReturn } from "../shared/types/index";
+import type { InputArraySheetType, ReadStatusChanged, SaveTargetOptions, Settings, ShouldReplaceOrBlockReturn, ShouldReplaceReturn } from "../shared/types/index";
 import { getAllHermidata, getSettings } from "../shared/db/Storage";
 import { getPageTracking } from "./fuzzy";
 import { updateIcon } from "./tabs";
@@ -8,7 +8,6 @@ import { getTitleAndChapterFromUrl, isWebBookmark, TrimTitle } from "../shared/u
 import { FolderMapping } from "../settings/build/FolderMapping";
 import { HermidataModel } from "../shared/utils/HermidataSelector";
 import type { BookmarkFolderNode } from "../shared/types/settings";
-import { SHEET_FIRST_DATA_ROW } from "../shared/sheets/sheetConfig";
 import { bookmarkTitleValues, extractTitleFromFormattedBookmark, formatBookmarkTitle } from "../shared/utils/BookmarkTitle";
 
 let currentRequestId = 0;
@@ -25,11 +24,15 @@ export function getFolderRootId(): string {
     return isFirefox ? FOLDER_ROOT_ID.firefox : FOLDER_ROOT_ID.chromium;
 }
 
-export async function writeToBookmarks(hermidata: HermidataModel, statusIsDefault = false) {
-    const bookmarks = await searchValidBookmarks();
+export async function writeToBookmarks(hermidata: HermidataModel, options: Pick<SaveTargetOptions, 'statusIsDefault' | 'previousType'> = {}) {
+    const { statusIsDefault = false, previousType } = options;
     const settings = await getSettings();
     const titleFormat = settings.ExtensionBehaviour.BookmarkTitleFormat;
-    const rows: chrome.bookmarks.BookmarkTreeNode[] = bookmarks.filter(b => b.url);
+    // a context menu save has a default type, not the item's: its bookmark can be in the folders of any type
+    const types = statusIsDefault
+        ? [hermidata.novelType, ...settings.ContentTypesAndStatuses.TYPE_OPTIONS]
+        : [hermidata.novelType, ...(previousType ? [previousType] : [])];
+    const rows = await bookmarksInTypeFolders(types, hermidata.GetReadStatus(), settings);
     rows.forEach(b => b.title = extractTitleFromFormattedBookmark(b.title, titleFormat));
 
     // a bookmark holds its read status as the folder it is in; null: that folder does not exist yet
@@ -37,16 +40,32 @@ export async function writeToBookmarks(hermidata: HermidataModel, statusIsDefaul
     const folderId = await findNestedFolder(folderPath.split('/').filter(Boolean), getFolderRootId());
     const statusChanged: ReadStatusChanged | undefined = statusIsDefault ? undefined : i => rows[i].parentId !== folderId;
 
-    const decision = shouldReplaceOrBlock(hermidata.toInputArraySheetRow(), rows, false, statusChanged);
+    const decision = shouldReplaceOrBlock(hermidata.toInputArraySheetRow(), rows, statusChanged);
     if (decision.action === "append") {
         await addBookmark(hermidata);
         debugLog("Added bookmark entry.");
     } else if (decision.action === "replace") {
-        await replaceBookmark(hermidata, decision);
+        await replaceBookmark(hermidata, decision, statusIsDefault);
         debugLog("Replaced bookmark entry.");
     } else {
         debugLog("Skipping bookmark entry.");
     }
+}
+
+/**
+ * The bookmarks a save may update: those directly in the folders of these types ( see FolderMapping.foldersOfTypes ),
+ * not every bookmark in the browser, so a same-titled bookmark of another type or of the user's own is left alone.
+ * The folders of the first type come first.
+ */
+async function bookmarksInTypeFolders(types: readonly string[], status: string, settings: Settings): Promise<chrome.bookmarks.BookmarkTreeNode[]> {
+    const statuses = [...new Set([...settings.ContentTypesAndStatuses.STATUS_OPTIONS, status])];
+    const found = new Map<string, chrome.bookmarks.BookmarkTreeNode>();
+    for (const folder of FolderMapping.foldersOfTypes([...new Set(types)], statuses, settings.FolderMapping)) {
+        const folderId = await findNestedFolder(folder.split('/').filter(Boolean), getFolderRootId());
+        if (!folderId) continue;
+        for (const child of await getBookmarkChildren(folderId)) if (child.url) found.set(child.id, child);
+    }
+    return [...found.values()];
 }
 
 /** The browser bookmarks of saved items whose title is not what the format gives. */
@@ -94,7 +113,8 @@ async function addBookmark(hermidata: HermidataModel) {
         url: hermidata.GetUrl()
     });
 }
-async function replaceBookmark(hermidata: HermidataModel, decision: ShouldReplaceReturn) {
+/** keepFolder: the type and read status are context menu defaults, so the bookmark stays in the folder it is in */
+async function replaceBookmark(hermidata: HermidataModel, decision: ShouldReplaceReturn, keepFolder: boolean) {
     const { replacedURL: OldURL, replaceID: OldID } = decision;
     
     const settings = await getSettings();
@@ -105,15 +125,14 @@ async function replaceBookmark(hermidata: HermidataModel, decision: ShouldReplac
         return;
     }
 
-    const pathSegments = folderMapPath.split('/').filter(Boolean);
-
-    const finalFolderId: string = await createNestedFolders(pathSegments);
+    // the bookmark the decision picked, if it is still there and still on the URL it was picked by;
+    // not any bookmark with that URL, which can be one of the user's own elsewhere
     const freshBookmarks = await searchValidBookmarks();
-    const bookmarkToUpdate = freshBookmarks.find(b => b.url === OldURL);
-    const bookmarkToUpdateTest = freshBookmarks.find(b => b.id === OldID);
-    if (bookmarkToUpdate && bookmarkToUpdateTest) {
+    const bookmarkToUpdate = freshBookmarks.find(b => b.id === OldID && b.url === OldURL);
+    if (bookmarkToUpdate) {
         // Move to new folder if needed
-        if (bookmarkToUpdate.parentId !== finalFolderId) {
+        const finalFolderId = keepFolder ? bookmarkToUpdate.parentId : await createNestedFolders(folderMapPath.split('/').filter(Boolean));
+        if (finalFolderId && bookmarkToUpdate.parentId !== finalFolderId) {
             await moveBookmark(bookmarkToUpdate.id, finalFolderId);
             debugLog("Moved bookmark to new folder");
         }
@@ -126,45 +145,23 @@ async function replaceBookmark(hermidata: HermidataModel, decision: ShouldReplac
 
 
 
-export function shouldReplaceOrBlock(newEntry: InputArraySheetType, existingSheetRows: InputArraySheetType[], isSheet: true, statusChanged?: ReadStatusChanged): ShouldReplaceOrBlockReturn
-export function shouldReplaceOrBlock(newEntry: InputArraySheetType, existingBookmarksRows: chrome.bookmarks.BookmarkTreeNode[], isSheet: false, statusChanged?: ReadStatusChanged): ShouldReplaceOrBlockReturn
-export function shouldReplaceOrBlock(newEntry: InputArraySheetType, existingRows: chrome.bookmarks.BookmarkTreeNode[] | InputArraySheetType[], isSheet: boolean = true, statusChanged?: ReadStatusChanged): ShouldReplaceOrBlockReturn {
-    const [ title, chapter, url, date ] = [newEntry[0], newEntry[2], newEntry[3], newEntry[5]];
+/**
+ * What a save does to the browser bookmarks: move or update the bookmark of the same title when its chapter or folder
+ * changed, add one when there is none. The sheet decides for itself ( shared/sheets/sheetRows.ts ).
+ * The date is not compared: a bookmark shows none, and its `dateAdded` cannot be changed.
+ */
+export function shouldReplaceOrBlock(newEntry: InputArraySheetType, bookmarks: chrome.bookmarks.BookmarkTreeNode[], statusChanged?: ReadStatusChanged): ShouldReplaceOrBlockReturn {
+    const [ title, chapter, url ] = [newEntry[0], newEntry[2], newEntry[3]];
+    const trimmedTitle = TrimTitle.trimTitle(title, url).title;
 
-    const isSheetArray = (isSheet: boolean, _value: InputArraySheetType | chrome.bookmarks.BookmarkTreeNode): _value is InputArraySheetType => isSheet
+    for (let i = 0; i < bookmarks.length; i++) {
+        const { title: oldTitle, url: oldUrl, id } = bookmarks[i];
 
-    const returnExistingRowInfo = (existingRow: chrome.bookmarks.BookmarkTreeNode | InputArraySheetType, isSheet: boolean): { title: string, url: string | undefined, dateAdded: number | string | undefined, id: string | undefined } => {
-        const { title, url, dateAdded, id: id } = isSheetArray(isSheet, existingRow) 
-            ? {title: existingRow[0], url: existingRow[3], dateAdded: existingRow[5]} 
-            : existingRow
+        if (trimmedTitle !== TrimTitle.trimTitle(oldTitle, oldUrl ?? '').title) continue;
 
-        return { title, url, dateAdded, id: id }
-
-    }
-
-
-    for (let i = 0; i < existingRows.length; i++) {
-
-        const { title: oldTitle, url: oldUrl, dateAdded: oldDate, id: id } = returnExistingRowInfo(existingRows[i], isSheet)
-        
-        const ExactSameTitle = title.trim().toLowerCase() === oldTitle?.trim().toLowerCase();
-        
-        const SameTrimmedTitle = TrimTitle.trimTitle(title, url).title === TrimTitle.trimTitle(oldTitle, oldUrl ?? '').title;
-        
-        const oldChapterParsed = getTitleAndChapterFromUrl(oldUrl ?? '').chapter;
-        
-        
-        const isSame = isSheet ? ExactSameTitle : SameTrimmedTitle;
-
-        if (!isSame) continue;
-
-        const chapterChanged = chapter !== oldChapterParsed;
-
-        if (chapterChanged || statusChanged?.(i)) return { action: "replace", rowIndex: i + SHEET_FIRST_DATA_ROW, replacedURL: oldUrl, replaceID: id };
-        
-        else if (oldDate !== undefined && new Date(date).getTime() > new Date(oldDate).getTime()) return { action: "alert" };
-        
-        else return { action: "skip" };
+        const chapterChanged = chapter !== getTitleAndChapterFromUrl(oldUrl ?? '').chapter;
+        if (chapterChanged || statusChanged?.(i)) return { action: "replace", replacedURL: oldUrl, replaceID: id };
+        return { action: "skip" };
     }
 
     return { action: "append" };

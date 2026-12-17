@@ -23,8 +23,7 @@ vi.mock('../../scripts/shared/db/Storage', () => ({
     getSettings: vi.fn(async () => ({ ExtensionBehaviour: { AllowContextMenu: browser.allowContextMenu } })),
 }));
 vi.mock('../../scripts/background/ready', () => ({ ready: Promise.resolve(), whenReady: (fn: unknown) => fn }));
-vi.mock('../../scripts/background/feeds', () => ({ getCurrentDate: vi.fn() }));
-vi.mock('../../scripts/background/rssCache', () => ({ handleSaveNovel: vi.fn() }));
+vi.mock('../../scripts/background/rssCache', () => ({ saveNovelDirect: vi.fn() }));
 
 import { ext } from '../../scripts/shared/utils/BrowserCompat';
 import { initContextMenus } from '../../scripts/background/contextMenus';
@@ -42,6 +41,12 @@ describe('the "Save to Hermidata" context menu', () => {
     it('is created at startup when the setting is on, not only on install', async () => {
         initContextMenus();
         await menuSettles(['Hermidata']);
+    });
+
+    it('is only offered on links to web pages', async () => {
+        initContextMenus();
+        await menuSettles(['Hermidata']);
+        expect(ext.contextMenus.create).toHaveBeenCalledWith(expect.objectContaining({ contexts: ['link'], targetUrlPatterns: ['*://*/*'] }));
     });
 
     it('is removed when the setting is turned off, and comes back when it is turned on', async () => {

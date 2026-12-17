@@ -234,7 +234,8 @@
 /* Notification option tiles */
 .Extension_Behavior .choices {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    /* drops to fewer columns when a tile would get narrower than 150px */
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
     gap: 10px;
     padding: 0 0 14px;
     border-left: 0;
@@ -246,7 +247,11 @@
     gap: 2px;
     padding: 12px;
     border: 1.5px solid var(--border);
+    min-width: 0;
+    margin: 0; /* the global label rule adds a bottom margin */
     border-radius: 10px;
+    white-space: normal; /* the global label rule sets white-space: pre, which stops the text wrapping */
+    overflow-wrap: anywhere;
     cursor: pointer;
     transition: border-color 150ms, background 150ms, opacity 200ms;
 }

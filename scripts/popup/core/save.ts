@@ -30,6 +30,8 @@ export async function updateChapterProgress( hermidata: HermidataModel, pastProm
 
         // a found item keeps its own id, so it is updated in place instead of copied under a new key
         const saveKey = byId || past ? entry.id : key;
+        // the save targets get this item: a new one has no id yet, and the sheet keeps it to find the row again
+        if (!hermidata.id) hermidata.id = saveKey;
 
         const oldChapterNumber = entry.GetChapter(hermidata.chapter.bookmarkInUse) || entry.GetChapter();
         if (newChapterNumber >= oldChapterNumber) {
@@ -154,8 +156,9 @@ export async function appendAltTitle(newTitle: string, entry: Hermidata): Promis
  * - it gets the hash of its title and type when that is free ( e.g. the manga of a saved novel )
  * - otherwise a random id, so the item already stored under that hash is never overwritten
  */
-export async function createSeparateItem(title: string, url: string, novelType: AnyNovelType): Promise<Hermidata> {
+export async function createSeparateItem(title: string, url: string, novelType: AnyNovelType, notes?: string): Promise<Hermidata> {
     const item = await makeHermidata(title, url, novelType);
+    if (notes) item.meta.notes = notes;
     if (await getHermidataViaKey(item.id)) item.id = crypto.randomUUID();
     await saveHermidata(item.id, item);
     return item;

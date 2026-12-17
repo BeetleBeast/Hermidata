@@ -71,3 +71,34 @@ describe('HermidataService.saveHermidata with a failing save target', () => {
         await expect(save).rejects.not.toBeInstanceOf(PartialSaveError);
     });
 });
+
+describe('HermidataService.saveHermidata to the save targets', () => {
+    const sent: { id: string; previousId?: string }[] = [];
+    const recordTargets = async (data: Hermidata, args: { previousId?: string }) => { sent.push({ id: data.id, previousId: args.previousId }); return true as const; };
+
+    beforeEach(() => { sent.length = 0; });
+
+    it('sends a new item with the id it is stored under, so the sheet row gets it', async () => {
+        await new HermidataService(settings, recordTargets).saveHermidata(createPage(4));
+
+        expect(sent[0].id).toBe(storedId);
+    });
+
+    it('sends the previous id along when the save changed it', async () => {
+        const page = createPage(4);
+        page.id = storedId;
+
+        await new HermidataService(settings, recordTargets).saveHermidata(page, { id: 'old-manga-id', novelType: page.novelType });
+
+        expect(sent[0]).toEqual({ id: storedId, previousId: 'old-manga-id' });
+    });
+
+    it('leaves the previous id out when it is the same', async () => {
+        const page = createPage(4);
+        page.id = storedId;
+
+        await new HermidataService(settings, recordTargets).saveHermidata(page, { id: storedId, novelType: page.novelType });
+
+        expect(sent[0].previousId).toBeUndefined();
+    });
+});

@@ -7,7 +7,7 @@ import { handleBuildAndSaveRawFeeds, handleGetAllPossiblePaths, handleGetRSS, ha
 import { handleStartPickingFlow } from "./picking"
 import { ready, whenReady } from "./ready"
 import { showNotice } from "./notify"
-import { handleVerifySheet } from "./sheets"
+import { handleLinkSheetRows, handleRestoreSheetRows, handleVerifySheet } from "./sheets"
 import { handleRefreshSync, handleSetSyncBackend, handleSetSyncEncryption, handleSyncLocalChange, handleSyncRecordDelete, handleWipeAllData } from "./syncSettings"
 import { countBackfill, startBackfill, stopBackfill } from "./altTitleBackfill"
 
@@ -37,6 +37,8 @@ const routes: Record<string, Route> = {
     SYNC_RECORD_DELETE: { run: (m) => handleSyncRecordDelete(m.id), respondsAsync: false },
     WIPE_ALL_DATA: { run: (_, r) => handleWipeAllData(r), respondsAsync: true },
     VERIFY_SHEET: { run: (m, r) => handleVerifySheet(m.url, m.sheetName, r), respondsAsync: true },
+    LINK_SHEET_ROWS: { run: (_, r) => handleLinkSheetRows(r), respondsAsync: true },
+    RESTORE_SHEET_ROWS: { run: (m, r) => handleRestoreSheetRows(m.rows, r), respondsAsync: true },
     SYNC_SET_ENCRYPTION: { run: (m, r) => handleSetSyncEncryption(m.header ?? null, m.replace === true, r), respondsAsync: true },
     BOOKMARK_RENAME_COUNT: { run: async (m, r) => r(await countBookmarkRenames(m.format)), respondsAsync: true },
     BOOKMARK_RENAME_APPLY: { run: async (m, r) => r(await renameBookmarks(m.format)), respondsAsync: true },

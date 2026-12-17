@@ -9,6 +9,8 @@ export type AllSortsType = (NormalSortsType | ReverseAllSortsType) | ExceptionSo
 export type MenuOption = {
     label: string;
     action: () => void | Promise<void>;
+    /** What the action does, for "Could not ..." when it fails. Only needed when the label does not say it, as in a submenu */
+    task?: string;
     danger?: boolean;
 }
 export type subMenu = {
