@@ -1,3 +1,5 @@
+import type { LinkPageProblem } from "../types";
+
 export class NoPastFoundError extends Error {
 
     public readonly url: string
@@ -34,6 +36,20 @@ export class UnsureMatchError extends Error {
         this.url = url
         this.title = title
         this.name = 'UnsureMatchError';
+    }
+}
+
+/** The page behind a link cannot tell which title and chapter it is, so nothing is saved from it. */
+export class LinkPageError extends Error {
+
+    public readonly url: string
+    public readonly problem: LinkPageProblem
+
+    constructor(url: string, problem: LinkPageProblem, options?: ErrorOptions) {
+        super(`Could not read the linked page ( ${problem} ).`, options);
+        this.url = url
+        this.problem = problem
+        this.name = 'LinkPageError';
     }
 }
 

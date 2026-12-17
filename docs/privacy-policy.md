@@ -1,6 +1,6 @@
 # Hermidata privacy policy
 
-**Effective date:** 2026-12-10
+**Effective date:** 2026-12-17
 
 Hermidata is a browser extension for Chrome (and other Chromium-based browsers) and Firefox that tracks your
 reading and watching progress across novels, manga, anime and other serialized content.
@@ -144,8 +144,9 @@ added in its place.
 
 ### 2.8 Saving a link from the right-click menu
 
-When you use **Save to Hermidata** on a link, Hermidata sends one `HEAD` request to that link to find its final
-address after redirects. Then it saves the entry.
+When you use **Save to Hermidata** on a link, Hermidata requests the linked page once, without cookies. It follows
+redirects and reads only the page's title, to find out which title and chapter the link is for. It downloads no more
+than the first part of the page, keeps nothing of it but the title and the final address, and saves the entry.
 
 ### 2.9 Nothing else
 
