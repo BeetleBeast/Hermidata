@@ -1,0 +1,114 @@
+import type { LinkPage } from "../shared/types";
+import { LinkPageError } from "../shared/utils/dedicatedErrors";
+import { isWebBookmark, TrimTitle } from "../shared/utils/StringOutput";
+
+/*
+Reads the title of a page that is not open, for "Save to Hermidata" on a link.
+Runs in the background, which is a service worker in Chrome: no DOMParser here.
+*/
+
+const FETCH_TIMEOUT_MS = 20_000;
+const MAX_BYTES = 512 * 1024;  // the title is in the head: a page without one by now has none worth waiting for
+const MIN_BYTES = 1024;        // a page must declare its charset within this, also when that is after the title
+const CLOSING_TITLE = /<\/title\s*>/i;
+
+/** The link's address after redirects, and the title of the page there. Throws LinkPageError when either cannot be trusted */
+export async function readLinkPage(link: string): Promise<LinkPage> {
+    if (!isWebBookmark(link)) throw new LinkPageError(link, 'not-a-page');
+
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(new Error(`no answer within ${FETCH_TIMEOUT_MS / 1000}s`)), FETCH_TIMEOUT_MS);
+    try {
+        const { url, html } = await download(link, abort.signal);
+        const pageTitle = findTitle(html);
+        if (!namesAWork(pageTitle, url)) throw new LinkPageError(link, 'no-title');
+        return { url, pageTitle };
+    } catch (error) {
+        if (error instanceof LinkPageError) throw error;
+        throw new LinkPageError(link, 'unavailable', { cause: error });
+    } finally {
+        clearTimeout(timer);
+        abort.abort(); // the rest of the page is not needed
+    }
+}
+
+async function download(link: string, signal: AbortSignal): Promise<{ url: string; html: string }> {
+    const response = await fetch(link, { credentials: 'omit', signal });
+    if (!response.ok) throw new LinkPageError(link, 'unavailable', { cause: new Error(`HTTP ${response.status}`) });
+
+    const url = response.url || link;
+    if (leadsElsewhere(link, url)) throw new LinkPageError(link, 'redirected');
+
+    const contentType = response.headers.get('content-type') ?? '';
+    if (contentType && !/html/i.test(contentType)) throw new LinkPageError(link, 'not-a-page');
+    return { url, html: await readHead(response, contentType) };
+}
+
+/** Redirected to a login or home page: what is there is not what the link was for */
+function leadsElsewhere(link: string, finalUrl: string): boolean {
+    const from = new URL(link).pathname;
+    const to = new URL(finalUrl).pathname;
+    const isLogin = (path: string) => /\/(?:log|sign)[-_]?in(?:\.\w+)?(?:\/|$)/i.test(path);
+    return (isLogin(to) && !isLogin(from)) || (to === '/' && from !== '/');
+}
+
+/** The page up to its title ( or MAX_BYTES ), in the charset of the response or the page itself */
+async function readHead(response: Response, contentType: string): Promise<string> {
+    const reader = response.body?.getReader();
+    if (!reader) return '';
+
+    const latin1 = new TextDecoder('latin1'); // one character per byte: enough to find tags in any charset used on the web
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    let markup = '';
+    while (size < MAX_BYTES && !(size >= MIN_BYTES && CLOSING_TITLE.test(markup))) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        size += value.length;
+        markup += latin1.decode(value);
+    }
+
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.length;
+    }
+    const charset = /charset=["']?([\w-]+)/i.exec(contentType)?.[1] ?? /<meta[^>]+charset=["']?([\w-]+)/i.exec(markup)?.[1];
+    return decoderFor(charset).decode(bytes);
+}
+
+function decoderFor(charset: string | undefined): TextDecoder {
+    try { return new TextDecoder(charset); }
+    catch { return new TextDecoder(); } // a charset that does not exist
+}
+
+function findTitle(html: string): string {
+    const title = /<title\b[^>]*>([\s\S]*?)<\/title\s*>/i.exec(html)?.[1] ?? '';
+    return decodeEntities(title).replace(/\s+/g, ' ').trim();
+}
+
+const NAMED_ENTITIES: Record<string, string> = {
+    amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
+    ndash: '–', mdash: '—', lsquo: '‘', rsquo: '’', ldquo: '“', rdquo: '”', hellip: '…', middot: '·', bull: '•', raquo: '»', laquo: '«',
+};
+
+function decodeEntities(text: string): string {
+    return text.replace(/&(?:#x([\da-f]+)|#(\d+)|(\w+));/gi, (entity, hex?: string, decimal?: string, name?: string) => {
+        if (name) return NAMED_ENTITIES[name.toLowerCase()] ?? entity;
+        const codePoint = hex ? Number.parseInt(hex, 16) : Number(decimal);
+        return codePoint > 0 && codePoint <= 0x10FFFF ? String.fromCodePoint(codePoint) : entity;
+    });
+}
+
+/** Not just the site's name ( a page that fills in its title with a script ) or a chapter number */
+function namesAWork(pageTitle: string, url: string): boolean {
+    const title = TrimTitle.trimTitle(pageTitle, url).title;
+    const withoutTags = title.replace(/\[[^\]]*\]/g, '').trim(); // "[Season 3] Ep. 100"
+    if (!withoutTags || /^(?:chapter|chap|ch|episode|ep)\.?\s*[\d.]+$/i.test(withoutTags)) return false;
+
+    const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+    const host = new URL(url).hostname.replace(/^www\./, '');
+    return ![host, ...host.split('.')].some(name => plain(name) === plain(title));
+}

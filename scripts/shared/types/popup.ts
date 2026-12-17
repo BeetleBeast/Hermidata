@@ -524,6 +524,14 @@ export type SaveTargetOptions = {
     previousType?: AnyNovelType;
 };
 
+/** The page behind a link: its address after redirects, and its title */
+export type LinkPage = Pick<CurrentTab, 'pageTitle' | 'url'>;
+
+export type LinkPageProblem = 'unavailable' | 'redirected' | 'not-a-page' | 'no-title';
+
+/** What saving a link did. `unchanged`: the item is already at this chapter's or a later one */
+export type LinkSave = { hermidata: HermidataModel; outcome: 'added' | 'updated' | 'unchanged' };
+
 export type SaveNovelResponse = true | { success: false; errors: string[] };
 
 /** A save waiting for the running save of the same item; a newer call replaces its data */

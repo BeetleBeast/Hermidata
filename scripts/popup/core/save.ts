@@ -156,8 +156,9 @@ export async function appendAltTitle(newTitle: string, entry: Hermidata): Promis
  * - it gets the hash of its title and type when that is free ( e.g. the manga of a saved novel )
  * - otherwise a random id, so the item already stored under that hash is never overwritten
  */
-export async function createSeparateItem(title: string, url: string, novelType: AnyNovelType): Promise<Hermidata> {
+export async function createSeparateItem(title: string, url: string, novelType: AnyNovelType, notes?: string): Promise<Hermidata> {
     const item = await makeHermidata(title, url, novelType);
+    if (notes) item.meta.notes = notes;
     if (await getHermidataViaKey(item.id)) item.id = crypto.randomUUID();
     await saveHermidata(item.id, item);
     return item;

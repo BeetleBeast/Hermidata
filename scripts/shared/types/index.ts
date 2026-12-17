@@ -80,6 +80,9 @@ export type {
     CurrentTab,
     SaveTargetOptions,
     SaveNovelResponse,
+    LinkPage,
+    LinkPageProblem,
+    LinkSave,
     QueuedNovelSave,
 
     ShouldReplaceOrBlockReturn,
